@@ -167,6 +167,8 @@ arm-linux-gnueabi-gcc -marm -march=armv5te -Os -static -nostdlib \
 按 MENU（长按 6 s）后，相机进入原厂菜单：顶部 6 个页签
 （相机1 / 相机2 / 地球 / 播放 / 工具箱 / ★自定义操作），正文是第 6 栏的「自定义操作2」。
 
+![QEMU 里打开的 α7C 原厂菜单](QEMU_FRONT_KEY_PATH.menu.png)
+
 ### 5.2 为什么还没拿到 `tab6_*`
 
 `set_root` 钩子要等菜单 root 被重新设置。菜单只能在相机进入 live view 之前的窗口里打开；
