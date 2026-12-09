@@ -181,6 +181,14 @@ __attribute__((section(".text.zdata"), used)) static volatile uint32_t core_libo
 #else
 #define REF_LIBOBJ_BASE 0x05d18000u
 #endif
+#ifdef MLV2_TARGET_A7C
+/* Fail closed if the alcor hook address and the reference libObj base drift apart: the
+ * live hook address is MTL_HOOK_ADDR + core_libobj_bias, and core_libobj_bias is
+ * (live base - REF_LIBOBJ_BASE), so MTL_HOOK_ADDR must be REF_LIBOBJ_BASE + the ELF
+ * offset of the function inside libObj.so. */
+_Static_assert(MTL_HOOK_ADDR == REF_LIBOBJ_BASE + MTL_LOOKUP_OFF,
+               "a7C: MTL_HOOK_ADDR must be REF_LIBOBJ_BASE + 0x7f0656");
+#endif
 
 static Ctx *ctx_get(void) {
     if (!core_slot) return 0;
@@ -222,12 +230,12 @@ static int node_int_prop(Node *n, int32_t prop, int32_t *out) {
 }
 
 /* The Mods tab artwork resources 0x020cc012/19/1a are served only by the ModsTabLook hook in the
- * alcor index lookup (libObj.so + 0x79d4b6, E0522), which the v1 loader installs. Without that hook
- * (a fresh v2 install, QEMU) those resources are empty and the tab has no icon, so the tab then
- * uses the sixth tab's icon instead. The hook is looked up at the live libObj.so base. */
+ * alcor index lookup (libObj.so + 0x79d4b6 on the ILCE-6400, libObj.so + 0x7f0656 on the
+ * ILCE-7C; E0522), which the v1 loader installs. Without that hook (a fresh v2 install, QEMU)
+ * the Mods tab has no artwork of its own. The hook is looked up at the live libObj.so base. */
 static int mtl_present(void) {
-#if defined(MLV2_TARGET_A6100) || defined(MLV2_TARGET_A7C)
-    return 0;   /* a6100/a7c have no v1 ModsTabLook hook; always use the sixth tab's icon */
+#if defined(MLV2_TARGET_A6100)
+    return 0;   /* no alcor hook site known for the a6100 */
 #else
     if (!core_libobj_ok) return 0;
     return *(volatile uint32_t *)(MTL_HOOK_ADDR + 2u + core_libobj_bias) == 0xf000f8dfu;
@@ -241,7 +249,17 @@ static int node_resid_prop(Node *n, int32_t prop, uint32_t *out) {
         *out = prop == 29 ? 0x020cc012u : 0x020cc000u + (uint32_t)prop - 5u;
         return 1;
     }
-    if (c && n == &c->tab_node && (prop == 2 || prop == 29 || prop == 30 || prop == 31) && c->orig_tab5) {
+    if (c && n == &c->tab_node && prop == 2) {
+        /* Property 2 is the resource of the second tab-bar widget. On the ILCE-6400 no real tab
+         * owns it, so the firmware applied its own default to every tab and forwarding the Mods
+         * tab's request to the sixth tab was harmless. On the ILCE-7C the sixth tab owns a real
+         * property-2 resource, so the Mods tab and the sixth column ended up on one resource and
+         * the sixth column was repainted from the Mods tab's state. Answer "no such property" so
+         * the firmware applies its default and the sixth column keeps its own resource. */
+        *out = 0;
+        return 0;
+    }
+    if (c && n == &c->tab_node && (prop == 29 || prop == 30 || prop == 31) && c->orig_tab5) {
         typedef int (*fn_t)(void *, int32_t, uint32_t *);
         return ((fn_t)c->orig_tab5->vtable[32])(c->orig_tab5, prop, out);
     }
@@ -763,6 +781,22 @@ static uint32_t core_before_set_root(uint32_t menu, uint32_t root_addr) {
         c->original_child_count = root->child_count;
         for (uint32_t i = 0; i < 6u; i++) c->root_children[i] = root->children[i];
         c->orig_tab5 = (Node *)root->children[5];
+        /* Record what the sixth column owns. On the ILCE-6400 no tab owns property 2; if the
+         * ILCE-7C's sixth tab does, that is the resource the Mods tab used to share with it.
+         * Logged once per install, into /tmp_bt/mods/mod_loader.log. */
+        if (c->orig_tab5 && c->orig_tab5->vtable) {
+            typedef int (*fn_t)(void *, int32_t, uint32_t *);
+            fn_t getr = (fn_t)c->orig_tab5->vtable[32];
+            uint32_t v2 = 0, v29 = 0, v30 = 0, v31 = 0;
+            getr(c->orig_tab5, 2, &v2);
+            getr(c->orig_tab5, 29, &v29);
+            getr(c->orig_tab5, 30, &v30);
+            getr(c->orig_tab5, 31, &v31);
+            ml_log("tab6_prop2", v2);
+            ml_log("tab6_icon", v29);
+            ml_log("tab6_icon_cur", v30);
+            ml_log("tab6_icon_focus", v31);
+        }
         root->children = c->root_children;
     }
     c->tab_node.parent = root;
