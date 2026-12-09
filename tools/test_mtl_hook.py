@@ -7,7 +7,9 @@ resource indices. This test runs the real core_init() of the built core inside
 Unicorn on a synthetic image container, then calls the hooked lookup and checks
 
   * that the original lookup still resolves the stock tab artwork,
+  * that a foreign image block does not kill the discovery (it must retry),
   * that the three Mods tab indices are served by the hook,
+  * that a slot taken by somebody else is stepped aside,
   * that the served record has the container layout, and
   * that the pixels are byte for byte the upstream ModsTabLook artwork.
 
@@ -40,6 +42,7 @@ ALCOR_LO = 0x7F0500           # first byte of the region we load
 ALCOR_HI = 0x7F0700
 ANCHOR = 0x16384000
 CONTAINER = 0x30000000
+CONTAINER2 = 0x31000000
 STACK = 0x40000000
 HEAP = 0x50000000
 RET = 0x60000000
@@ -63,6 +66,21 @@ def check(name: str, cond: bool, detail: str = "") -> None:
         fails.append(name)
 
 
+def build_container(block: int) -> bytes:
+    """A synthetic image container: header, u16 index table, record table."""
+    c = bytearray(0x10000)
+    c[0] = 0x08                                    # header size 8, encoding 0
+    c[2:4] = struct.pack("<H", block)              # block id
+    c[4:8] = struct.pack("<I", COUNT | (DOFF << 11))
+    for k in range(COUNT):
+        struct.pack_into("<H", c, 8 + 2 * k, 0xFFFF)
+    for k, off in KNOWN.items():
+        struct.pack_into("<H", c, 8 + 2 * k, off // 4)
+        struct.pack_into("<IIHHII", c, TABLE - DB + off,
+                         0x1A0CC000 | k, 0xE0000000, 91, 66, 4096, 0)
+    return bytes(c)
+
+
 def main(argv: list[str]) -> int:
     build = pathlib.Path(argv[1]) if len(argv) > 1 else ROOT / ".lab" / "builds" / "mlv2-a7c"
     core_bin = build / "core.bin"
@@ -76,26 +94,16 @@ def main(argv: list[str]) -> int:
 
     uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
     for base, size in ((CORE_BASE, 0x10000), (LIBOBJ_BASE + ALCOR_LO - 0x500, 0x2000),
-                       (ANCHOR, 0x1000), (CONTAINER, 0x10000), (STACK, 0x10000),
-                       (HEAP, 0x200000), (RET, 0x1000)):
+                       (ANCHOR, 0x1000), (CONTAINER, 0x10000), (CONTAINER2, 0x10000),
+                       (STACK, 0x10000), (HEAP, 0x200000), (RET, 0x1000)):
         uc.mem_map(base, size, UC_PROT_ALL)
     uc.mem_write(CORE_BASE, core[20:])
     with LIBOBJ.open("rb") as f:
         f.seek(ALCOR_LO)
         uc.mem_write(LIBOBJ_BASE + ALCOR_LO, f.read(ALCOR_HI - ALCOR_LO))
 
-    # a synthetic image container: block 0x66, an index table and a record table
-    c = bytearray(0x10000)
-    c[0] = 0x08                                    # header size 8, encoding 0
-    c[2:4] = struct.pack("<H", 0x66)               # block id
-    c[4:8] = struct.pack("<I", COUNT | (DOFF << 11))
-    for k in range(COUNT):
-        struct.pack_into("<H", c, 8 + 2 * k, 0xFFFF)
-    for k, off in KNOWN.items():
-        struct.pack_into("<H", c, 8 + 2 * k, off // 4)
-        struct.pack_into("<IIHHII", c, TABLE - DB + off,
-                         0x1A0CC000 | k, 0xE0000000, 91, 66, 4096, 0)
-    uc.mem_write(DB, bytes(c))
+    uc.mem_write(DB, build_container(0x66))
+    uc.mem_write(CONTAINER2, build_container(0x67))   # a foreign image block
 
     heap_next = [HEAP]
     maps_off = [0]
@@ -181,6 +189,11 @@ def main(argv: list[str]) -> int:
     check("the lookup entry carries our jump",
           patch != bytes.fromhex("f8b500af0d460446fff7e2ff"), patch.hex())
 
+    # A foreign image block must not kill the discovery.
+    foreign = call(LIBOBJ_BASE + ALCOR_OFF, CONTAINER2, 0x012)
+    check("a foreign image block is left to the original code",
+          foreign == 0xFFFFFFFF, "0x%08x" % foreign)
+
     after = {}
     for k in list(KNOWN) + OURS + [0x13, 0x200]:
         after[k] = call(LIBOBJ_BASE + ALCOR_OFF, DB, k)
@@ -190,12 +203,14 @@ def main(argv: list[str]) -> int:
     check("index past the table still resolves to -1", after[0x200] == 0xFFFFFFFF)
     check("an occupied foreign slot is not hijacked", after[0x13] == orig[0x13])
 
+    served = {}
     for st, k in enumerate(OURS):
         v = after[k]
         ok = v != 0xFFFFFFFF and v != 0
         check("our index 0x%03x is served by the hook" % k, ok, "0x%08x" % v)
         if not ok:
             continue
+        served[k] = v
         rec = TABLE + (v & 0xFFFFFFFF)
         rid, fmt, w, h, size, off = struct.unpack("<IIHHII", bytes(uc.mem_read(rec, 20)))
         check("record 0x%03x has the container layout" % k,
@@ -206,6 +221,13 @@ def main(argv: list[str]) -> int:
         if st == 0:
             check("the pixels of state 0 match the upstream image",
                   px == UPSTREAM_RAW.read_bytes(), "%d bytes" % len(px))
+
+    # If the firmware ever claims one of our slots, we have to step aside.
+    struct.pack_into("<H", bytearray(2), 0, 0x40)
+    uc.mem_write(DB + 8 + 2 * 0x012, struct.pack("<H", 0x40))
+    taken = call(LIBOBJ_BASE + ALCOR_OFF, DB, 0x012)
+    check("a slot that got taken is stepped aside", taken == 0x40 * 4,
+          "0x%08x" % taken)
 
     print()
     print("FAILURES:", fails if fails else "none")

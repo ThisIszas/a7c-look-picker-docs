@@ -17,7 +17,7 @@ Safety invariants (fail-closed):
 Modes:
   --mode verify-local   Offline SHA-256 + USB dependency self-check (ZERO camera contact)
   --mode check-only     Read-only camera firmware & environment check (ZERO writes to camera)
-  --mode deploy         Pure-RAM deploy into /tmp_bt (MenuTouchFull v3.2 + LookPicker v2.2.3 Chinese UI / 6-axis tuning / SD /ZVC/ LUT hot-import)
+  --mode deploy         Pure-RAM deploy into /tmp_bt (MenuTouchFull v3.2 + LookPicker v2.2.4 Chinese UI / 6-axis tuning / SD /ZVC/ LUT hot-import / long-press MENU overlay)
   --mode status         Read-only dump of /tmp_bt status & logs
 """
 from __future__ import annotations
@@ -105,8 +105,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/01_loader/core.bin",
         camera_dest="/tmp_bt/mlv2/core.bin",
         mode="644",
-        expected_bytes=13648,
-        expected_sha256="b517ee16229776431596e1a2416abde5f4eb69e85178d2df30094c27f6204f63",
+        expected_bytes=14016,
+        expected_sha256="b8ebbbfd5f8ac68eeba68cafaa5cb1090858a89dba422a559f513157f7c0de31",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/MenuTouchFull.mod",
@@ -119,8 +119,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/02_mods/LookPicker.mod",
         camera_dest="/tmp_bt/mods/LookPicker.mod",
         mode="644",
-        expected_bytes=62988,
-        expected_sha256="98bbd5ca9f86ea3371e06097e3d9a248714c8ed548eb6c9499f42d87fef33b2d",
+        expected_bytes=63132,
+        expected_sha256="f0d4a4c9cc0a6c8ea0de0522aad7b4514eb48e107815e944693779ca5a090817",
     ),
     PayloadSpec(
         rel_src="payloads/03_lut_kernel/zvc_fl4.ko",

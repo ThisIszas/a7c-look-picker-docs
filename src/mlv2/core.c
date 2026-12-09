@@ -247,10 +247,20 @@ static int node_int_prop(Node *n, int32_t prop, int32_t *out) {
  * /usr/share/app/image_*.uxc. The hook handler therefore discovers it at run time
  * from the database pointer the firmware passes in, and it accepts a database only
  * when that database proves the layout: the three artwork ids the ILCE-7C sixth tab
- * really uses (0x020cc117, 0x020cc12f, 0x020cc100) must resolve to records whose
- * resource id is 0x1a0cc117 / 0x1a0cc12f / 0x1a0cc100. Any other layout is refused,
+ * really uses (0x020cc117, 0x020cc12f, 0x020cc100) must resolve to records that
+ * belong to block 0x66 and carry the very same index. Any other layout is refused,
  * and then the Mods tab keeps no artwork at all (an empty seventh cell, never a
  * wrong picture).
+ *
+ * The hook is asked for every resource of every image block, so the discovery runs
+ * again for each foreign block until the right one shows up. A single shot attempt
+ * would kill the hook as soon as the first lookup belongs to another block, and
+ * the Mods tab would stay blank for the rest of the session.
+ *
+ * The Mods tab gets its three own slots (0x012 / 0x019 / 0x01a, the ones the
+ * upstream ModsTabLook used). The tab node answers them with the matching resource
+ * ids, the hook serves the records, and the slot is checked again on every lookup:
+ * should the firmware ever claim one of them, we step aside.
  */
 #define MTL_BLOCK      0x66u   /* the image block that holds the tab artwork */
 #define MTL_W          96u     /* declared width: the rows are 192 bytes; the
@@ -262,12 +272,16 @@ static int node_int_prop(Node *n, int32_t prop, int32_t *out) {
 #define MTL_KNOWN_A    0x0117u /* the ILCE-7C sixth tab, inactive artwork */
 #define MTL_KNOWN_B    0x012fu /* ... current artwork */
 #define MTL_KNOWN_C    0x0100u /* ... tab bar focus artwork */
+/* Our own three artwork slots (the upstream ModsTabLook uses the same ones). */
+#define MTL_SLOT_A     0x012u  /* inactive */
+#define MTL_SLOT_B     0x019u  /* current */
+#define MTL_SLOT_C     0x01au  /* tab bar focus */
 
 /* Discovered state; it lives in the core image so it survives a core upgrade. */
 __attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_ready;
-__attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_tried;
 __attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_hooked;
-__attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_k[3];
+__attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_slot_ok;
+__attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_notes;
 __attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_index_base;
 __attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_record_base;
 __attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_rec[3];
@@ -276,62 +290,66 @@ static uint32_t mtl_rd8(uint32_t a)  { return *(volatile uint8_t *)a; }
 static uint32_t mtl_rd16(uint32_t a) { return *(volatile uint16_t *)a; }
 static uint32_t mtl_rd32(uint32_t a) { return *(volatile uint32_t *)a; }
 
+/* The hook runs inside the firmware resource lookup: it may write a few lines to
+ * the log, but never more than a couple of dozen. */
+static void mtl_note(const char *tag, uint32_t val) {
+    if (mtl_notes >= 32u) return;
+    mtl_notes++;
+    ml_log(tag, val);
+}
+
 /* Is the database the block-0x66 image container of this camera? If it is, work out
- * where its index table and its record table start and remember three empty slots. */
+ * where its index table and its record table live. The proof is the three artwork
+ * ids the sixth tab really uses: they must resolve to records that belong to block
+ * 0x66 and carry the very same index. Any other layout is refused, and then the
+ * Mods tab keeps no artwork at all (an empty seventh cell, never a wrong picture).
+ *
+ * The firmware hands the hook every database it looks a resource up in, so this
+ * runs again for every foreign block until the right one shows up. */
 static int mtl_discover(uint32_t db) {
     if (db < 0x00100000u) return 0;
     uint32_t b0 = mtl_rd8(db);
     uint32_t mode = b0 & 3u;       /* the lookup supports the encodings 0, 1 and 3 */
     uint32_t hdr = b0 & 0x7cu;     /* size of the container header */
-    if (mode != 0u || hdr < 8u || hdr > 64u) return 0;
-    if (mtl_rd16(db + 2u) != MTL_BLOCK) return 0;
+    if (mtl_rd16(db + 2u) != MTL_BLOCK) return 0;   /* a different image block */
+    /* From here on the database claims to be ours: every step is logged. */
+    if (mode != 0u || hdr < 8u || hdr > 64u) {
+        mtl_note("mtl_hdr", (mode << 16) | hdr);
+        mtl_slot_ok = 0u;
+        return 0;
+    }
     uint32_t w = mtl_rd32(db + 4u);
     uint32_t count = w & 0x1fffu;        /* entries of the index table */
     uint32_t doff = (w >> 11) & 0x7ffcu; /* offset of the record table */
-    if (count == 0u || count > 4096u) return 0;
+    mtl_note("mtl_geom", (count << 16) | (doff & 0xffffu));
+    if (count == 0u || count > 0x1fffu) { mtl_slot_ok = 0u; return 0; }
     uint32_t base = db + hdr;            /* the u16 index table */
     uint32_t table = base + doff;        /* the record table */
     /* Prove the layout with the three artwork ids the sixth tab really uses. */
     static const uint16_t known[3] = {MTL_KNOWN_A, MTL_KNOWN_B, MTL_KNOWN_C};
     for (uint32_t i = 0; i < 3u; i++) {
         uint32_t k = known[i];
-        if (k >= count) return 0;
+        if (k >= count) { mtl_note("mtl_k_range", k); mtl_slot_ok = 0u; return 0; }
         uint32_t v = mtl_rd16(base + 2u * k);
-        if (v == 0xffffu) return 0;               /* the slot must be taken */
+        if (v == 0xffffu) { mtl_note("mtl_k_empty", k); mtl_slot_ok = 0u; return 0; }
         uint32_t rid = mtl_rd32(table + v * 4u);  /* record = table + v*4 */
-        if ((rid >> 24) != 0x1au) return 0;
-        if (((rid >> 13) & 0x7ffu) != MTL_BLOCK) return 0;
-        if ((rid & 0x1fffu) != k) return 0;
-    }
-    /* Collect the empty slots (index entry 0xffff) of the index table. */
-    uint32_t fre[64];
-    uint32_t nfree = 0;
-    for (uint32_t j = 0; j < count && nfree < 64u; j++)
-        if (mtl_rd16(base + 2u * j) == 0xffffu) fre[nfree++] = j;
-    if (nfree < 3u) return 0;
-    /* Prefer the slots the upstream ModsTabLook used, else take the first free ones. */
-    static const uint32_t want[3] = {0x012u, 0x019u, 0x01au};
-    uint32_t got[3] = {0u, 0u, 0u};
-    uint8_t taken[3] = {0u, 0u, 0u};
-    for (uint32_t i = 0; i < 3u; i++) {
-        uint32_t pick = 0xffffffffu;
-        for (uint32_t pass = 0; pass < 2u && pick == 0xffffffffu; pass++) {
-            for (uint32_t t = 0; t < nfree; t++) {
-                if (pass == 0u && fre[t] != want[i]) continue;
-                int busy = 0;
-                for (uint32_t q = 0; q < i; q++) if (taken[q] && got[q] == fre[t]) busy = 1;
-                if (busy) continue;
-                pick = fre[t];
-                break;
-            }
+        if (((rid >> 13) & 0x7ffu) != MTL_BLOCK || (rid & 0x1fffu) != k) {
+            mtl_note("mtl_k_rid", rid);
+            mtl_slot_ok = 0u;
+            return 0;
         }
-        if (pick == 0xffffffffu) return 0;
-        got[i] = pick;
-        taken[i] = 1;
+        if ((rid >> 24) != 0x1au) mtl_note("mtl_k_pfx", rid);   /* only a remark */
     }
-    mtl_k[0] = got[0];
-    mtl_k[1] = got[1];
-    mtl_k[2] = got[2];
+    /* Our own three slots must be free, otherwise we would take a stock icon. */
+    static const uint16_t ours[3] = {MTL_SLOT_A, MTL_SLOT_B, MTL_SLOT_C};
+    for (uint32_t i = 0; i < 3u; i++) {
+        if (ours[i] >= count) { mtl_note("mtl_o_range", ours[i]); mtl_slot_ok = 0u; return 0; }
+        if (mtl_rd16(base + 2u * ours[i]) != 0xffffu) {
+            mtl_note("mtl_o_busy", ours[i]);
+            mtl_slot_ok = 0u;
+            return 0;
+        }
+    }
     mtl_index_base = base;
     mtl_record_base = table;
     return 1;
@@ -369,22 +387,28 @@ static uint32_t mtl_build(uint32_t k, uint32_t state) {
 /* Called from the hook handler (mlv2_mtl.S). Returns the offset the caller has to
  * add to the record table, or 0 when the original code has to run. */
 uint32_t mtl_lookup(uint32_t db, uint32_t k) {
+    uint32_t st;
+    if (k == MTL_SLOT_A) st = 0u;
+    else if (k == MTL_SLOT_B) st = 1u;
+    else if (k == MTL_SLOT_C) st = 2u;
+    else return 0;                     /* not our index: the original runs */
     if (!mtl_ready) {
-        if (mtl_tried) return 0;
-        mtl_tried = 1;
-        if (!mtl_discover(db)) return 0;
+        if (!mtl_discover(db)) return 0;   /* retry on the next lookup */
         mtl_ready = 1;
+        mtl_note("mtl_ok", mtl_index_base);
     }
-    uint32_t st = 0xffffffffu;
-    for (uint32_t i = 0; i < MTL_STATES; i++) if (mtl_k[i] == k) { st = i; break; }
-    if (st == 0xffffffffu) return 0;
     /* The slot must still be empty; otherwise the original record wins. */
-    if (mtl_rd16(mtl_index_base + 2u * k) != 0xffffu) return 0;
+    if (mtl_rd16(mtl_index_base + 2u * k) != 0xffffu) {
+        mtl_note("mtl_busy", k);
+        mtl_slot_ok = 0u;
+        return 0;
+    }
     uint32_t buf = mtl_rec[st];
     if (!buf) {
         buf = mtl_build(k, st);
         if (!buf) return 0;
         mtl_rec[st] = buf;
+        mtl_note("mtl_serve", k);
     }
     return buf - mtl_record_base;
 }
@@ -407,16 +431,22 @@ static int mtl_install(uint32_t bias) {
      * the halfwords b5f8 af00 460d 4604 f7ff ffe2. */
     static const uint8_t orig[12] = {0xf8u, 0xb5u, 0x00u, 0xafu, 0x0du, 0x46u,
                                      0x04u, 0x46u, 0xffu, 0xf7u, 0xe2u, 0xffu};
-    if (ml_memcmp((const void *)site, orig, sizeof(orig)) != 0) return 0;
-    if (ml_make_rwx(site, sizeof(orig)) < 0) return 0;
+    if (ml_memcmp((const void *)site, orig, sizeof(orig)) != 0) {
+        mtl_note("mtl_orig", mtl_rd32(site));
+        return 0;
+    }
+    if (ml_make_rwx(site, sizeof(orig)) < 0) {
+        mtl_note("mtl_prot", site);
+        return 0;
+    }
     uint32_t slots = mtl_arm(bias);
-    if (!slots) return 0;
+    if (!slots) { mtl_note("mtl_arm", 0u); return 0; }
     volatile uint32_t *sl = (volatile uint32_t *)slots;
     /* The assembler must have computed the same runtime addresses we expect. */
-    if (sl[0] != ((base + MTL_HELPER_OFF) | 1u)) return 0;
-    if (sl[1] != ((base + MTL_CONT_OFF) | 1u)) return 0;
+    if (sl[0] != ((base + MTL_HELPER_OFF) | 1u)) { mtl_note("mtl_help", sl[0]); return 0; }
+    if (sl[1] != ((base + MTL_CONT_OFF) | 1u)) { mtl_note("mtl_cont", sl[1]); return 0; }
     uint32_t handler = sl[2];
-    if (!handler) return 0;
+    if (!handler) { mtl_note("mtl_hand", 0u); return 0; }
     /* movw ip,#lo ; movt ip,#hi ; bx ip ; nop */
     uint16_t patch[6];
     mtl_enc(&patch[0], 0xf240u, handler & 0xffffu, 12u);
@@ -428,8 +458,12 @@ static int mtl_install(uint32_t bias) {
     ml_memcpy((void *)site, patch, sizeof(orig));
     ml_flush_all(site, site + sizeof(orig));
     ml_flush_all(slots, slots + 16u);
-    if (ml_memcmp((const void *)site, patch, sizeof(orig)) != 0) return 0;
+    if (ml_memcmp((const void *)site, patch, sizeof(orig)) != 0) {
+        mtl_note("mtl_write", 0u);
+        return 0;
+    }
     mtl_hooked = 1;
+    mtl_note("mtl_install", handler);
     return 1;
 }
 #endif /* MLV2_TARGET_A7C */
@@ -440,7 +474,7 @@ static int mtl_present(void) {
 #if defined(MLV2_TARGET_A6100)
     return 0;   /* no alcor hook site known for the a6100 */
 #elif defined(MLV2_TARGET_A7C)
-    return (mtl_hooked && mtl_ready) ? 1 : 0;
+    return mtl_hooked ? 1 : 0;
 #else
     if (!core_libobj_ok) return 0;
     return *(volatile uint32_t *)(MTL_HOOK_ADDR + 2u + core_libobj_bias) == 0xf000f8dfu;
@@ -449,15 +483,22 @@ static int mtl_present(void) {
 
 static int node_resid_prop(Node *n, int32_t prop, uint32_t *out) {
     Ctx *c = ctx_get();
-    if (c && n == &c->tab_node && (prop == 29 || prop == 30 || prop == 31) && mtl_present()) {
+    if (c && n == &c->tab_node && (prop == 29 || prop == 30 || prop == 31)) {
         /* E0522 built-in tab artwork: 29 inactive, 30 current, 31 tab-bar focus. */
 #if defined(MLV2_TARGET_A7C)
-        uint32_t st = (prop == 29) ? 0u : ((prop == 30) ? 1u : 2u);
-        *out = 0x02000000u | (MTL_BLOCK << 13) | mtl_k[st];
+        /* Our own three slots in the block-0x66 container. The answer does not
+         * depend on the container being discovered already: the hook verifies the
+         * layout while it serves the very lookup this resource id causes. */
+        if (mtl_present() && mtl_slot_ok) {
+            uint32_t st = (prop == 29) ? 0u : ((prop == 30) ? 1u : 2u);
+            static const uint32_t slot[3] = {MTL_SLOT_A, MTL_SLOT_B, MTL_SLOT_C};
+            *out = 0x02000000u | (MTL_BLOCK << 13) | slot[st];
+            return 1;
+        }
 #else
         *out = prop == 29 ? 0x020cc012u : 0x020cc000u + (uint32_t)prop - 5u;
-#endif
         return 1;
+#endif
     }
     if (c && n == &c->tab_node && (prop == 2 || prop == 29 || prop == 30 || prop == 31)) {
         /* The Mods tab must not borrow anything from the sixth tab.
@@ -1626,9 +1667,13 @@ int core_init(ShimState *s) {
             core_libobj_bias = base - REF_LIBOBJ_BASE;
             core_libobj_ok = 1;
         }
-        ml_log(mtl_present() ? "tab_icon_mtl" : "tab_icon_tab6", core_libobj_bias);
 #ifdef MLV2_TARGET_A7C
+        mtl_slot_ok = 1u;      /* optimistic: the hook verifies the slots itself */
+        ml_log("tab_icon_bias", core_libobj_bias);
         ml_log("tab_icon_hook", mtl_install(core_libobj_bias) ? 1u : 0u);
+        ml_log(mtl_present() ? "tab_icon_mtl" : "tab_icon_tab6", core_libobj_bias);
+#else
+        ml_log(mtl_present() ? "tab_icon_mtl" : "tab_icon_tab6", core_libobj_bias);
 #endif
     }
     return 0;

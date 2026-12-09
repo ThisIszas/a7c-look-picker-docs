@@ -250,6 +250,8 @@ struct lp_state {
     uint32_t hold_fired;
     uint32_t hold_last_sample;
     uint32_t hold_started;
+    uint32_t last_menu_poll;
+    uint32_t menu_poll_logs;
     uint32_t touch_ready;
     uint32_t touching;
     int32_t  touch_hit;
@@ -1521,7 +1523,9 @@ static void lp_activate_hit(volatile struct lp_state *s, int hit) {
 
 static void lp_handle_hold(volatile struct lp_state *s, uint32_t now, int pressed) {
     if (s->hold_have_sample && (now - s->hold_last_sample) > 250u) {
+        /* the native screen swallowed a sample: restart the hold */
         s->hold_pending = 0u;
+        s->hold_released = 1u;
     }
     s->hold_last_sample = now;
     s->hold_have_sample = 1u;
@@ -1531,12 +1535,18 @@ static void lp_handle_hold(volatile struct lp_state *s, uint32_t now, int presse
         s->hold_fired = 0u;
         return;
     }
-    if (!s->hold_released || s->hold_fired) return;
-    if (!s->hold_pending) {
+    /* Rising edge: the key was up before, so this press starts a new hold.
+     * Before this fix "hold_released" was only ever set and never cleared, so
+     * the guard below could never be passed and a long press never opened the
+     * overlay - the picker was only reachable from the menu. */
+    if (s->hold_released) {
+        s->hold_released = 0u;
         s->hold_pending = 1u;
         s->hold_started = now;
+        s->hold_fired = 0u;
         return;
     }
+    if (s->hold_fired || !s->hold_pending) return;
     if ((now - s->hold_started) < LP_HOLD_MS) return;
     s->hold_fired = 1u;
     lp_show(s, s->visible ? 0 : 1);
@@ -1665,7 +1675,16 @@ static void lp_tick(void *self) {
 
     if (s->keys) {
         int menu_down = ((event_stat_fn)FN_INFRA_EVENT_STAT)(s->keys, 2, (int)KEY_MENU_POLL, 0);
-        if (menu_down >= 0 && menu_down <= 5) {
+        /* The long press depends on this raw status: log the first changes so the
+         * body tells us what the camera really returns. */
+        if (menu_down != (int)s->last_menu_poll) {
+            s->last_menu_poll = (uint32_t)menu_down;
+            if (s->menu_poll_logs < 8u) {
+                s->menu_poll_logs++;
+                lp_log("menu_poll", (uint32_t)menu_down);
+            }
+        }
+        if (menu_down >= 0) {
             lp_handle_hold(s, now, menu_down == 1 ? 1 : 0);
         }
     }
