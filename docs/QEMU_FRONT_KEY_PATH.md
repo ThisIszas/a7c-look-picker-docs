@@ -4,7 +4,7 @@
 > 补丁：`patches/a7c-emulator-front-key-input.patch`  
 > 基线（打补丁前）`hw/arm/sony_a7c.c` md5 = `53ed5c234445b11ea641c27be3af8eca`
 
-## 1. 现象
+## 1. 症状
 
 在 QEMU 里按 MENU（QEMU qcode `m`），相机 LCD 完全没反应，Sony 菜单打不开；
 `/tmp_bt/mods/mod_loader.log` 也不会出现（loader 要靠菜单触发）。
@@ -21,77 +21,108 @@
 | 3（正规） | 输入模型 → 相机 | `a7c_rear.cakey` → slot-A 帧 byte 28/29（bit1=PLAY、bit2=MENU）→ 相机 CPU 轮询 slot-A 时取走 |
 | 3（旁路） | 输入模型 → 相机 | `A7C_CAKEY_POKE` 直接写 guest RAM 里 av-cam 的 slot-A RX 缓冲（PA `0x034433A4+28`）与 input.ko 的解析副本（PA `0x04447B30` 等 6 处），相机经 front_key UIPC 读取 |
 
-**实测结论：live view 起来之后相机 CPU 就不再轮询 slot-A 了**（见 §3.3），
-所以真正把键送到相机的是段 3 的旁路，也就是 `A7C_CAKEY_POKE`。
-
-## 3. 排查过程与结论
+## 3. 定位过程与结论
 
 ### 3.1 QEMU 10.1 的输入派发只喂一个 handler（已修）
 
-QEMU 10.1 里 `qemu_input_event_send_impl()`（`ui/input.c`）是这样派发的：
+QEMU 10.1 的 `qemu_input_event_send_impl()`（`ui/input.c`）只把事件交给
+`qemu_input_find_handler()` 返回的**第一个** handler。QMP `input-send-event` 不带
+`head`/`device` 时 `src == NULL`，只会命中“未绑定 console”的 handler，排在后面的永远收不到。
+修复：注册后调用 `qemu_input_handler_activate()` 把后部按键 handler 置顶。
 
-```c
-s = qemu_input_find_handler(1 << evt->type, src);
-if (!s) {
-    return;
-}
-s->handler->event(s->dev, src, evt);
-```
+### 3.2 CAkey 旁路是一次性写（已修）
 
-`qemu_input_find_handler()` 只返回**第一个**匹配的 handler。QMP `input-send-event`
-不带 `head`/`device` 时 `src == NULL`，只会命中“未绑定 console”的 handler，
-排在后面的 handler 永远收不到事件（旧版 QEMU 会遍历所有 handler，10.1 语义变了）。
-修复：注册后调用 `qemu_input_handler_activate()` 把后部按键 handler 移到链表头部。
-
-### 3.2 CAkey 旁路是一次性写（这是真正的病根，已修）
-
-原实现在 key-down 时把两个 key bit 写进 guest RAM **一次**。但那是**电平**，
-相机按自己的节奏（相隔数秒）才去读；等它读到时字节早就被覆盖回去，按键就丢了。
-
+原实现在 key-down 时把两个 key bit 写进 guest RAM **一次**。那是**电平**，相机按自己的
+节奏（相隔数秒）才去读，字节早就被覆盖回去，按键就丢了。
 修复：`a7c_cakey_poke()` 在按住期间每 `A7C_CAKEY_POKE_MS`（默认 50 虚拟 ms）
-重写一次 key bit（读-改-写，只动那两位，其余字节保留），松手后再保持
-`A7C_CAKEY_POKE_GRACE_MS` 让相机也看到 key-up。
+重写一次 key bit（读-改-写，只动那两位），松手后再保持 `A7C_CAKEY_POKE_GRACE_MS`。
 
-### 3.3 相机 CPU 在 live view 之后不再轮询 slot-A（未解，原因已缩小）
+### 3.3 相机在 live view 之后不再处理任何按键（**当前主阻塞**）
 
-`A7C_SLOTA_LOG=1` 的心跳显示：slot-A 帧一直被取到 guest t≈65 s（live view 起来的
-那一刻），之后相机改为只发 `0x31`（slot B）帧，不再发 `0x21`（slot A）。
+实测（`A7C_MOD_INSTALL_AFTER=900`，**这一轮完全没装 loader**）：
 
-上游 a6400 的证据文档给出了同样的现象与解释：曝光窗口内 CPU 本来就会跳过自己的
-slot-A 交换（`FrtComSkip` 恒为 1），并且 a6400 靠 **E0527 引擎时序事件模型**
-（引擎帧事件 group A IRQ 83 + 1 MHz 单次比较器 group B IRQ 84，1/8 帧 `int_HS`
-比较器链设置 sub-micro 的 slot-A 许可标志）来维持这条链路。
-**a7C 这边没有这个模型**，本地 `refs/bionz-x-research` 里的 a6400 overlay 是旧版，
-不含 E0527/E0789 的修复。
+| 按键 | guest uptime | 画面是否变化 |
+|---|---|---|
+| `m`（MENU，长按 6 s） | 73 s | 否 |
+| `h`→`m`（半按快门 + MENU） | 82 s | 否 |
+| `spc`→`m` | 89 s | 否 |
+| `m`（长按 8 s） | 97 s | 否 |
+| `equal`（EV+） | 127 s | 否 |
+| `minus` / `2` / `ret` / `down` / `up` / `right` / `left` / `f` / `delete` | 130–150 s | 全部否 |
 
-### 3.4 ch0 loading 钉死 strobe（假设，已用探针证伪）
+**所有按键类别**（前键 CAkey、ADC 键、模式转轮、EV、ENTER）在 live view 之后都无效，
+画面像素哈希完全不变。说明不是 MENU 特有的问题，而是相机 app 整体不再处理输入。
 
-`a7c_ch0_loading()` 为真时，`a7c_sm_tick()` 会把 micro 的 strobe 拉高并 1 ms 后重排
-（= 持续钉在高电平）。高电平意味着相机 CPU 跳过 slot-A 交换（"FrtComSkip"）。
-它的判据是“0x0F 分块在 300 ms 内不再到达”，所以只要分块一直来，strobe 就一直钉高。
+同时 `A7C_SLOTA_LOG=1` 的心跳显示：相机 CPU 一直在取 slot-A 帧（开机到 guest t≈63 s，
+每 5 s 一条），**到 live view 切换的那一刻就停**，之后只发 `0x31`（slot B）帧。
 
-新增探针 `A7C_CH0_LOG=1` 实测：分块在 guest t≈0.3 s 开始、t≈1.3 s 就结束，
-`loading=0` 之后一直没再变。**该假设被证伪**，30 s 封顶（`A7C_CH0_LOAD_MAX_MS`）
+### 3.4 根因：仿真的 live-view 流水线没跑完，相机 app 被饿死
+
+在 guest 里取两次 `/proc/*/stat` 做差分（采样窗口 15 s）：
+
+| pid | 名字 | jiffies | 状态 |
+|---|---|---|---|
+| 244 | `liro-kliro_101` | 1801 | R |
+| 241 | `liro-kliro_66` | 1799 | R |
+| 158 | `im.elf`（相机 app，185 线程） | 35 | S |
+| 154 | `ash`（guest shell） | 247 | S |
+
+两个相机子系统线程（`liro.ko` 的工作线程）**100% 空转**，把仿真的 CPU 吃满
+（`/proc/loadavg` 一度到 94），`im.elf` 只分到 35 jiffies → 相机的 live-view 流水线
+在仿真器里没有跑完 → app 被饿死 → 既不处理输入，也不刷新 OSD（画面完全静止）。
+
+这与上游 a6400 的结论一致：那条机器**有**引擎时序事件模型（E0527：引擎帧事件 group A
+IRQ 83 + 1 MHz 单次比较器 group B IRQ 84，1/8 帧 `int_HS` 比较器链设置 sub-micro 的
+slot-A 许可标志），而 **a7C 这边没有这个模型**。本地 `refs/bionz-x-research` 里的
+a6400 overlay 是旧版，不含 E0527/E0789 的修复。
+
+### 3.5 ch0 loading 钉死 strobe（假设，已用探针证伪）
+
+`a7c_ch0_loading()` 为真时 `a7c_sm_tick()` 会把 micro 的 strobe 拉高并 1 ms 后重排
+（= 持续钉在高电平）；高电平意味着相机 CPU 跳过 slot-A 交换（"FrtComSkip"）。
+探针 `A7C_CH0_LOG=1` 实测：分块在 guest t≈0.3 s 开始、t≈1.3 s 就结束，
+`loading=0` 之后一直没变。**该假设被证伪**，30 s 封顶（`A7C_CH0_LOAD_MAX_MS`）
 在这台机器上根本不会触发。
 
-### 3.5 strobe 方波不能改（已实测有害）
+### 3.6 strobe 方波不能改（已实测有害）
 
-`a7c_sm_tick()` 让 strobe 走 1 ms 高 / 49 ms 低的方波。真机上没问题（micro 用真实
-时钟，和相机 tick 不同步），仿真器里两边都是虚拟时间 → 相位锁定。
-于是曾尝试给低电平相位加抖动（`A7C_SM_STROBE_JITTER_MS`）来破锁。
+`a7c_sm_tick()` 让 strobe 走 1 ms 高 / 49 ms 低的方波。真机上没问题（micro 用真实时钟，
+和相机 tick 不同步），仿真器里两边都是虚拟时间 → 相位锁定，于是曾尝试给低电平相位
+加抖动（`A7C_SM_STROBE_JITTER_MS`）。
 
-**实测结果：抖动有害。** 加了抖动（13 ms）的那一轮：
-
-- slot-A 轮询在 live view 切换点（guest t≈66 s）就停了；
-- 串口 shell 从 21:16:06 起不再应答（`guest shell did not answer: cat /proc/uptime`），
-  loader 推送直接失败。
-
-恢复成 1 ms/50 ms 后，slot-A 轮询跨过 live view 继续正常，串口 shell 也恢复。
-这与上游 a6400 的结论一致：**`SM_STROBE` 的奇偶性必须保持**
+**实测：抖动有害。** 加了抖动（13 ms）的那一轮：slot-A 轮询在 live view 切换点
+（guest t≈66 s）就停了；串口 shell 从 21:16:06 起不再应答（`guest shell did not answer`），
+loader 推送直接失败。恢复 1 ms/50 ms 后，slot-A 轮询跨过 live view 继续正常，
+串口 shell 也恢复。这与上游 a6400 的结论一致：**`SM_STROBE` 的奇偶性必须保持**
 （"leaves SM_STROBE parity intact so FrtComSkip stays 1 across the exposure window"）。
 
 → **`A7C_SM_STROBE_JITTER_MS` / `A7C_SM_STROBE_HI_US` / `A7C_SM_STROBE_MS` 保留为诊断旋钮，
-默认 0（即原行为），不要在正式验证里打开。**
+默认 0（即原行为），正式验证里不要打开。**
+
+### 3.7 hostwin 快通道缺件（已修）
+
+`moddev.py` 有一条 hostwin 快通道：宿主把文件写进 16 MiB 共享窗口（机器选项
+`hostwin=FILE` → PA `0x50000000`），guest 里的 helper `tools/hostwin_get` 通过 `/dev/mem`
+把它读出来，注释里写明 “mods and the loader reach the guest **in a second instead of
+minutes** over the serial console”。
+
+但 `tools/hostwin_get` **只��源码没编译**，`hostwin_ok()` 直接失败并回落到串口：
+
+| 通道 | guard(558252 B) 推送耗时 |
+|---|---|
+| 串口回落 | 345–361 s |
+| hostwin（编出 helper 后） | **18 s** |
+
+编译命令（helper 是 freestanding 裸系统调用小程序，ARM 软浮点 ABI）：
+
+```bash
+bash tools/build_hostwin_get.sh            # 本仓库
+# 等价于：
+arm-linux-gnueabi-gcc -marm -march=armv5te -Os -static -nostdlib \
+    -ffreestanding -fno-builtin -o hostwin_get hostwin_get.c
+```
+
+编译产物 1996 B，`verify_elf_abi.py --mode exec` **PASS**（e_flags `0x5000200`）。
 
 ## 4. 补丁
 
@@ -99,16 +130,10 @@ slot-A 交换（`FrtComSkip` 恒为 1），并且 a6400 靠 **E0527 引擎时序
 
 ### 4.1 改动清单
 
-1. **handler 置顶**：`qemu_input_handler_register()` 之后调用 `qemu_input_handler_activate()`，
-   把后部按键 handler 移到 handler 链表头部，保证它第一个匹配（QEMU 10.1 语义）。
-2. **CAkey 周期性写**：新增 `a7c_cakey_poke()` / `a7c_cakey_tick()` / `a7c_cakey_poke_arm()`，
-   按住期间每 `A7C_CAKEY_POKE_MS` 虚拟毫秒重写一次 key bit。
-3. **ch0 loading 封顶**：新增 `A7C_CH0_LOAD_MAX_MS`，从第一块分块起算，超过就认为
-   “程序已装完”，不再把 strobe 钉高（默认 0 = 不限，本机用不到）。
-4. **诊断探针**（只读，不改行为）：
-   - `A7C_KEY_LOG=1`：打印每个按键事件（qcode、down/up、cakey/latch）。
-   - `A7C_CH0_LOG=1`：每秒打印 ch0 分块年龄、首次分块时刻、`a7c_ch0_loading()` 状态。
-   - 已有 `A7C_SLOTA_LOG=1`（slot-A 帧心跳）与 `A7C_SM_TXLOG=1`（CPU 请求的帧类型）。
+1. **handler 置顶**：`qemu_input_handler_register()` 之后调用 `qemu_input_handler_activate()`。
+2. **CAkey 周期性写**：新增 `a7c_cakey_poke()` / `a7c_cakey_tick()` / `a7c_cakey_poke_arm()`。
+3. **ch0 loading 封顶**：新增 `A7C_CH0_LOAD_MAX_MS`（默认 0 = 不限）。
+4. **诊断探针**：`A7C_KEY_LOG=1`、`A7C_CH0_LOG=1`（已有 `A7C_SLOTA_LOG=1` / `A7C_SM_TXLOG=1`）。
 
 ### 4.2 新增环境变量
 
@@ -130,11 +155,12 @@ slot-A 交换（`FrtComSkip` 恒为 1），并且 a6400 靠 **E0527 引擎时序
 | 项 | 结果 |
 |---|---|
 | QMP → 仿真器 → 输入模型 | **通**：`a7c key m down cakey=0000` / `a7c key m up cakey=0004` |
-| 输入模型 → slot-A 帧 | **通**：`a7c slot-A #N ... keys=0004` |
-| 输入模型 → 相机 UI | **通**：Sony 菜单实测打开（见 §5.1） |
+| 输入模型 → slot-A 帧 | **通**：`a7c slot-A #N ... keys=0004`（开机期 182 帧带 MENU 位） |
+| 输入模型 → 相机 UI | **通**（一次）：Sony 菜单实测打开（见 §5.1） |
+| live view 之后的按键 | **不通**：所有键类都无效（§3.3） |
 | loader 安装 | **通**：`pushed mlv2_guard 558252 B / mlv2.req 1216 B / core.bin 11024 B`（fnv ok），`guard install: MLV2_RESULT=0 changed=1` |
 | guard 钩子状态 | **通**：`mlv2_guard check` → `STATE hooks=v2 v1_build=-1 shim=shim` |
-| `mod_loader.log` 的 `tab6_*` 四行 | **未达成**（见 §5.2） |
+| `mod_loader.log` 的 `tab6_*` 四行 | **未达成**：loader 的 set_root 钩子要等菜单 root 重设，而菜单只在 live view 前的那一小段窗口能打开（§3.4） |
 
 ### 5.1 菜单打开的截图
 
@@ -143,16 +169,12 @@ slot-A 交换（`FrtComSkip` 恒为 1），并且 a6400 靠 **E0527 引擎时序
 
 ### 5.2 为什么还没拿到 `tab6_*`
 
-loader 的 set_root 钩子要等菜单 root 被重新设置。实测顺序错了：
+`set_root` 钩子要等菜单 root 被重新设置。菜单只能在相机进入 live view 之前的窗口里打开；
+live view 之后 app 被饿死（§3.4），菜单再也打不开、也重绘不了。
 
-1. 21:29 菜单先打开了（此时 loader 还没装，钩子不存在）；
-2. 21:30:41–21:37:01 面板在这期间推送 loader 文件 ——
-   `moddev.py` 的注释明确写着“在 live view 起来时推送文件会卡死 live-view 流水线、
-   OSD 永久翻转、MENU 画不出来（2026-11-27 见过）”；
-3. 之后菜单不再重绘（连 ADC 方向键都无响应），`set_root` 永远等不到。
-
-**正确顺序：先让面板把 loader 装完（`installed: open MENU to load the core`），
-再按 MENU。**
+所以现在卡住的不是插件代码，而是**仿真器的 live-view 流水线**：
+把 `liro` 那条链路跑完（或补上 a6400 的 E0527 引擎时序模型），相机 app 才能在
+live view 下继续处理输入，loader 的 set_root 才有第二次机会命中。
 
 ## 6. 复现步骤
 
@@ -161,13 +183,13 @@ loader 的 set_root 钩子要等菜单 root 被重新设置。实测顺序错了
 cd /root/a7c-emulator
 bash setup-qemu.sh            # 把 qemu-overlay/ 的改动同步进 qemu/ 并 ninja 重建
 
-# 2) 起仿真器（面板 + 诊断）
+# 2) 编 hostwin helper（否则 loader 推送会退回串口，耗时 345 s）
+bash /mnt/d/A7C项目开发/a7c-emulator-lab/tools/build_hostwin_get.sh
+
+# 3) 起仿真器（面板 + 诊断）
 python3 tools/a7c_panel.py --card none --port 18644 \
   --env A7C_FRESH=0 --env A7C_KEY_MS=1000 --env A7C_CAKEY_POKE=1 \
   --env A7C_KEY_LOG=1 --env A7C_SLOTA_LOG=1 --env A7C_SM_TXLOG=1 --env A7C_CH0_LOG=1
-
-# 3) 等面板把 loader 装完（状态变成 "installed: open MENU to load the core"），
-#    期间不要按任何键；装完再按 MENU
 
 # 4) 观察
 grep -a "a7c key"   out/panel-qemu.log     # 按键进到了输入模型
@@ -177,9 +199,12 @@ grep -a "a7c ch0"   out/panel-qemu.log     # ch0 loading 状态
 
 ## 7. 已知未解项
 
-- 相机 CPU 在 live view 之后不再轮询 slot-A（§3.3）。要彻底解决需要补 a6400 的
-  E0527 引擎时序事件模型，或者找到 a7C 上等效的 slot-A 许可来源。
+- **主阻塞**：live view 之后相机 app 被饿死（`liro-kliro_*` 线程 100% 空转，仿真的 CPU
+  饱和）→ 所有按键无效、OSD 不刷新、slot-A 轮询停止。需要补 a6400 的 E0527 引擎时序
+  事件模型，或等价地把 liro 流水线跑完。
+- 相机 CPU 在 live view 之后不再轮询 slot-A（§3.3/§3.4），上游 a6400 靠引擎时序链维持。
 - `A7C_SM_STROBE_LOW`（strobe 常低）未验证，留作后续实验。
+- `mod_loader.log` 的 `tab6_*` 四行仍未取到（§5.2）。
 
 ## 8. 出处与授权
 
