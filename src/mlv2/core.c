@@ -20,6 +20,10 @@
 #include "mlv2.h"
 #include "mlv2_sys.h"
 #include "mods_tab_look_layout.h"
+#ifdef MLV2_TARGET_A7C
+#include "mlv2_mtl.h"
+#include "mtl_icon_rle.h"
+#endif
 
 #define CTX_MAGIC    0x58544332u  /* "2CTX" */
 #define CTX_VERSION  4u
@@ -229,13 +233,214 @@ static int node_int_prop(Node *n, int32_t prop, int32_t *out) {
     return 0;
 }
 
-/* The Mods tab artwork resources 0x020cc012/19/1a are served only by the ModsTabLook hook in the
- * alcor index lookup (libObj.so + 0x79d4b6 on the ILCE-6400, libObj.so + 0x7f0656 on the
- * ILCE-7C; E0522), which the v1 loader installs. Without that hook (a fresh v2 install, QEMU)
- * the Mods tab has no artwork of its own. The hook is looked up at the live libObj.so base. */
+#ifdef MLV2_TARGET_A7C
+/* ---------------- Mods tab artwork ----------------
+ *
+ * The firmware draws a menu tab by asking the tab node for a resource id and then
+ * resolving that id inside one of the uxc image containers. The resolution ends in
+ * the alcor index search of libObj.so: libObj+0x79d4b6 on the ILCE-6400, libObj+
+ * 0x7f0656 on the ILCE-7C FW 2.00 (E0522). The v1 loader shipped that as a separate
+ * ModsTabLook mod; this core installs the hook itself, so the Mods tab owns its own
+ * artwork instead of borrowing the sixth tab's star.
+ *
+ * The container is not known at build time: the firmware maps it from
+ * /usr/share/app/image_*.uxc. The hook handler therefore discovers it at run time
+ * from the database pointer the firmware passes in, and it accepts a database only
+ * when that database proves the layout: the three artwork ids the ILCE-7C sixth tab
+ * really uses (0x020cc117, 0x020cc12f, 0x020cc100) must resolve to records whose
+ * resource id is 0x1a0cc117 / 0x1a0cc12f / 0x1a0cc100. Any other layout is refused,
+ * and then the Mods tab keeps no artwork at all (an empty seventh cell, never a
+ * wrong picture).
+ */
+#define MTL_BLOCK      0x66u   /* the image block that holds the tab artwork */
+#define MTL_W          96u     /* declared width: the rows are 192 bytes; the
+                                 * firmware shears 91-pixel rows (E0522 v3) */
+#define MTL_H          66u
+#define MTL_PIXELS     (MTL_W * MTL_H)
+#define MTL_BUF_BYTES  16384u
+#define MTL_PIX_OFF    32u     /* the pixels start 32 bytes behind the record */
+#define MTL_KNOWN_A    0x0117u /* the ILCE-7C sixth tab, inactive artwork */
+#define MTL_KNOWN_B    0x012fu /* ... current artwork */
+#define MTL_KNOWN_C    0x0100u /* ... tab bar focus artwork */
+
+/* Discovered state; it lives in the core image so it survives a core upgrade. */
+__attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_ready;
+__attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_tried;
+__attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_hooked;
+__attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_k[3];
+__attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_index_base;
+__attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_record_base;
+__attribute__((section(".text.zdata"), used)) static volatile uint32_t mtl_rec[3];
+
+static uint32_t mtl_rd8(uint32_t a)  { return *(volatile uint8_t *)a; }
+static uint32_t mtl_rd16(uint32_t a) { return *(volatile uint16_t *)a; }
+static uint32_t mtl_rd32(uint32_t a) { return *(volatile uint32_t *)a; }
+
+/* Is the database the block-0x66 image container of this camera? If it is, work out
+ * where its index table and its record table start and remember three empty slots. */
+static int mtl_discover(uint32_t db) {
+    if (db < 0x00100000u) return 0;
+    uint32_t b0 = mtl_rd8(db);
+    uint32_t mode = b0 & 3u;       /* the lookup supports the encodings 0, 1 and 3 */
+    uint32_t hdr = b0 & 0x7cu;     /* size of the container header */
+    if (mode != 0u || hdr < 8u || hdr > 64u) return 0;
+    if (mtl_rd16(db + 2u) != MTL_BLOCK) return 0;
+    uint32_t w = mtl_rd32(db + 4u);
+    uint32_t count = w & 0x1fffu;        /* entries of the index table */
+    uint32_t doff = (w >> 11) & 0x7ffcu; /* offset of the record table */
+    if (count == 0u || count > 4096u) return 0;
+    uint32_t base = db + hdr;            /* the u16 index table */
+    uint32_t table = base + doff;        /* the record table */
+    /* Prove the layout with the three artwork ids the sixth tab really uses. */
+    static const uint16_t known[3] = {MTL_KNOWN_A, MTL_KNOWN_B, MTL_KNOWN_C};
+    for (uint32_t i = 0; i < 3u; i++) {
+        uint32_t k = known[i];
+        if (k >= count) return 0;
+        uint32_t v = mtl_rd16(base + 2u * k);
+        if (v == 0xffffu) return 0;               /* the slot must be taken */
+        uint32_t rid = mtl_rd32(table + v * 4u);  /* record = table + v*4 */
+        if ((rid >> 24) != 0x1au) return 0;
+        if (((rid >> 13) & 0x7ffu) != MTL_BLOCK) return 0;
+        if ((rid & 0x1fffu) != k) return 0;
+    }
+    /* Collect the empty slots (index entry 0xffff) of the index table. */
+    uint32_t fre[64];
+    uint32_t nfree = 0;
+    for (uint32_t j = 0; j < count && nfree < 64u; j++)
+        if (mtl_rd16(base + 2u * j) == 0xffffu) fre[nfree++] = j;
+    if (nfree < 3u) return 0;
+    /* Prefer the slots the upstream ModsTabLook used, else take the first free ones. */
+    static const uint32_t want[3] = {0x012u, 0x019u, 0x01au};
+    uint32_t got[3] = {0u, 0u, 0u};
+    uint8_t taken[3] = {0u, 0u, 0u};
+    for (uint32_t i = 0; i < 3u; i++) {
+        uint32_t pick = 0xffffffffu;
+        for (uint32_t pass = 0; pass < 2u && pick == 0xffffffffu; pass++) {
+            for (uint32_t t = 0; t < nfree; t++) {
+                if (pass == 0u && fre[t] != want[i]) continue;
+                int busy = 0;
+                for (uint32_t q = 0; q < i; q++) if (taken[q] && got[q] == fre[t]) busy = 1;
+                if (busy) continue;
+                pick = fre[t];
+                break;
+            }
+        }
+        if (pick == 0xffffffffu) return 0;
+        got[i] = pick;
+        taken[i] = 1;
+    }
+    mtl_k[0] = got[0];
+    mtl_k[1] = got[1];
+    mtl_k[2] = got[2];
+    mtl_index_base = base;
+    mtl_record_base = table;
+    return 1;
+}
+
+/* Build one of the three artwork records (inactive, active, tab bar focus).
+ * The record layout is the container one: {u32 res_id, u32 format, u16 w, u16 h,
+ * u32 size, u32 offset}; the pixels live at record + 4 + offset. */
+static uint32_t mtl_build(uint32_t k, uint32_t state) {
+    uint32_t buf = ml_mmap_rwx(MTL_BUF_BYTES);
+    if (!buf) return 0;
+    const uint8_t *p = mtl_icon_rle;
+    uint32_t npal = p[0] | (p[1] << 8), nruns = p[2] | (p[3] << 8);
+    if (npal != MTL_ICON_NPAL || nruns != MTL_ICON_NRUNS) return 0;
+    const uint8_t *pal = p + 4 + 2u * npal * state;
+    const uint8_t *runs = p + 4 + 2u * npal * MTL_STATES;
+    volatile uint16_t *px = (volatile uint16_t *)(buf + MTL_PIX_OFF);
+    uint32_t n = 0;
+    for (uint32_t r = 0; r < nruns; r++) {
+        uint32_t cnt = runs[2u * r] + 1u, idx = runs[2u * r + 1u];
+        if (idx >= npal) return 0;
+        uint16_t c = (uint16_t)(pal[2u * idx] | (pal[2u * idx + 1u] << 8));
+        while (cnt-- && n < MTL_PIXELS) px[n++] = c;
+    }
+    if (n != MTL_PIXELS) return 0;
+    volatile uint32_t *rec = (volatile uint32_t *)buf;
+    rec[0] = 0x1a000000u | (MTL_BLOCK << 13) | k;
+    rec[1] = 0x80000000u;                       /* raw 16 bpp RGBA4444 */
+    rec[2] = MTL_W | (MTL_H << 16);
+    rec[3] = MTL_PIXELS * 2u;
+    rec[4] = MTL_PIX_OFF - 4u;                 /* data = record + 4 + offset */
+    return buf;
+}
+
+/* Called from the hook handler (mlv2_mtl.S). Returns the offset the caller has to
+ * add to the record table, or 0 when the original code has to run. */
+uint32_t mtl_lookup(uint32_t db, uint32_t k) {
+    if (!mtl_ready) {
+        if (mtl_tried) return 0;
+        mtl_tried = 1;
+        if (!mtl_discover(db)) return 0;
+        mtl_ready = 1;
+    }
+    uint32_t st = 0xffffffffu;
+    for (uint32_t i = 0; i < MTL_STATES; i++) if (mtl_k[i] == k) { st = i; break; }
+    if (st == 0xffffffffu) return 0;
+    /* The slot must still be empty; otherwise the original record wins. */
+    if (mtl_rd16(mtl_index_base + 2u * k) != 0xffffu) return 0;
+    uint32_t buf = mtl_rec[st];
+    if (!buf) {
+        buf = mtl_build(k, st);
+        if (!buf) return 0;
+        mtl_rec[st] = buf;
+    }
+    return buf - mtl_record_base;
+}
+
+/* Thumb encoding of "movw ip, #imm" and "movt ip, #imm" (ARMv7-A/M, T3).
+ * The result is two halfwords: the first one carries the opcode and the top half of
+ * the immediate, the second one the bottom half of the immediate and the register. */
+static void mtl_enc(uint16_t *h, uint32_t op, uint32_t imm16, uint32_t rd) {
+    h[0] = (uint16_t)(op | (((imm16 >> 11) & 1u) << 10) | ((imm16 >> 12) & 0xfu));
+    h[1] = (uint16_t)((((imm16 >> 8) & 7u) << 12) | (rd << 8) | (imm16 & 0xffu));
+}
+
+/* Put the jump in place. The twelve bytes of the original prologue are replaced by
+ * "movw ip,#lo ; movt ip,#hi ; bx ip ; nop", so no code cave is needed. */
+static int mtl_install(uint32_t bias) {
+    uint32_t base = REF_LIBOBJ_BASE + bias;
+    uint32_t site = base + MTL_LOOKUP_OFF;
+    /* The original prologue must still be there: push {r3-r7,lr}; add r7,sp,#0;
+     * mov r5,r1; mov r4,r0; bl 0x7f0626. The bytes are the little endian image of
+     * the halfwords b5f8 af00 460d 4604 f7ff ffe2. */
+    static const uint8_t orig[12] = {0xf8u, 0xb5u, 0x00u, 0xafu, 0x0du, 0x46u,
+                                     0x04u, 0x46u, 0xffu, 0xf7u, 0xe2u, 0xffu};
+    if (ml_memcmp((const void *)site, orig, sizeof(orig)) != 0) return 0;
+    if (ml_make_rwx(site, sizeof(orig)) < 0) return 0;
+    uint32_t slots = mtl_arm(bias);
+    if (!slots) return 0;
+    volatile uint32_t *sl = (volatile uint32_t *)slots;
+    /* The assembler must have computed the same runtime addresses we expect. */
+    if (sl[0] != ((base + MTL_HELPER_OFF) | 1u)) return 0;
+    if (sl[1] != ((base + MTL_CONT_OFF) | 1u)) return 0;
+    uint32_t handler = sl[2];
+    if (!handler) return 0;
+    /* movw ip,#lo ; movt ip,#hi ; bx ip ; nop */
+    uint16_t patch[6];
+    mtl_enc(&patch[0], 0xf240u, handler & 0xffffu, 12u);
+    mtl_enc(&patch[2], 0xf2c0u, (handler >> 16) & 0xffffu, 12u);
+    /* BX encodes the register in bits 6..3, so "bx ip" is 0x4760 and not 0x4700
+     * ("bx r0"). 0x46c0 is a nop. */
+    patch[4] = 0x4760u;
+    patch[5] = 0x46c0u;
+    ml_memcpy((void *)site, patch, sizeof(orig));
+    ml_flush_all(site, site + sizeof(orig));
+    ml_flush_all(slots, slots + 16u);
+    if (ml_memcmp((const void *)site, patch, sizeof(orig)) != 0) return 0;
+    mtl_hooked = 1;
+    return 1;
+}
+#endif /* MLV2_TARGET_A7C */
+
+/* Is the Mods tab artwork hook live? On the ILCE-6400 the v1 loader's ModsTabLook mod
+ * installs it; on the ILCE-7C this core installs it itself. */
 static int mtl_present(void) {
 #if defined(MLV2_TARGET_A6100)
     return 0;   /* no alcor hook site known for the a6100 */
+#elif defined(MLV2_TARGET_A7C)
+    return (mtl_hooked && mtl_ready) ? 1 : 0;
 #else
     if (!core_libobj_ok) return 0;
     return *(volatile uint32_t *)(MTL_HOOK_ADDR + 2u + core_libobj_bias) == 0xf000f8dfu;
@@ -246,7 +451,12 @@ static int node_resid_prop(Node *n, int32_t prop, uint32_t *out) {
     Ctx *c = ctx_get();
     if (c && n == &c->tab_node && (prop == 29 || prop == 30 || prop == 31) && mtl_present()) {
         /* E0522 built-in tab artwork: 29 inactive, 30 current, 31 tab-bar focus. */
+#if defined(MLV2_TARGET_A7C)
+        uint32_t st = (prop == 29) ? 0u : ((prop == 30) ? 1u : 2u);
+        *out = 0x02000000u | (MTL_BLOCK << 13) | mtl_k[st];
+#else
         *out = prop == 29 ? 0x020cc012u : 0x020cc000u + (uint32_t)prop - 5u;
+#endif
         return 1;
     }
     if (c && n == &c->tab_node && (prop == 2 || prop == 29 || prop == 30 || prop == 31)) {
@@ -263,8 +473,8 @@ static int node_resid_prop(Node *n, int32_t prop, uint32_t *out) {
          * firmware reused one texture for both tabs, and the sixth column was repainted
          * from the Mods tab's state. Answer "no such property" for all four so the
          * firmware applies its own default and the sixth column keeps its resources.
-         * The Mods tab gets a real artwork of its own once the alcor hook lands
-         * (libObj.so + 0x7f0656, see mods_tab_look_layout.h). */
+         * The Mods tab has artwork of its own when the alcor hook is live (libObj.so
+         * + 0x7f0656, see mods_tab_look_layout.h). */
         *out = 0;
         return 0;
     }
@@ -1417,6 +1627,9 @@ int core_init(ShimState *s) {
             core_libobj_ok = 1;
         }
         ml_log(mtl_present() ? "tab_icon_mtl" : "tab_icon_tab6", core_libobj_bias);
+#ifdef MLV2_TARGET_A7C
+        ml_log("tab_icon_hook", mtl_install(core_libobj_bias) ? 1u : 0u);
+#endif
     }
     return 0;
 }

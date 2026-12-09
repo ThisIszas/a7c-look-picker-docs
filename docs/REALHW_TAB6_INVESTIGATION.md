@@ -15,7 +15,7 @@
 | 第 6 栏为什么错乱 | **第 7 页签（Mods）借用了第 6 栏的页签图标资源 ID**（29/30/31），固件按资源 ID 复用贴图，于是两个页签共用一张 ★，第 6 栏被第 7 页签的状态重绘 |
 | 上一版修复（prop 2）为什么没用 | **前提被真机证伪**：α7C 的第 6 栏 `tab6_prop2 = 0`，根本没有 property-2 资源，那个转发在 α7C 上是空操作 |
 | 本轮修复 | Mods 页签对 prop 2 / 29 / 30 / 31 一律回答「无此属性」，不再借用第 6 栏任何资源 |
-| 第 7 页签自己的图标 | 需要移植上游 MIT 的 ModsTabLook（alcor 索引查找钩子）。**地址已定死、调用点已确认唯一**，是下一个独立任务 |
+| 第 7 页签自己的图标 | **已实现**：core 自己装 alcor 钩子（`src/mlv2/mlv2_mtl.S`），用上游 MIT 的 MODS 图标。Unicorn 端到端仿真全绿，**待真机验收** |
 | 机身是否被写坏 | 没有。机身闪存只被动了一处：`/etc/ld.so.preload` 由 23 B 清成 0 B（V3 持久钩子拆除）；`/setting/zvc`（社区插件目录）已删，原厂文件完好 |
 
 ---
@@ -110,53 +110,87 @@ im.elf PID=162 alive & unchanged
 > `core_refuse` 返回 -1，core 不能在运行中热替换；不冷启动时 deploy 会打印
 > `ALREADY_INSTALLED` 并跳过装机，机身跑的还是旧 core。
 
-## 4. 下一步：第 7 页签自己的图标（alcor 钩子移植）
+## 4. 第 7 页签自己的图标（alcor 钩子移植，已实现，待真机验收）
 
 上游 MIT 的 ModsTabLook（`refs/bionz-x-research/tools/native_camera/mods_tab_look.c`）
 做法是**劫持 alcor 索引查找函数**，把索引 0x012/0x019/0x01a 指向自造的
-RGBA4444 96×66 图（3 个状态）。α7C 侧的准备工作已完成：
+RGBA4444 96×66 图（3 个状态）。本轮按 α7C 的实际布局重写：钩子在
+`src/mlv2/mlv2_mtl.S`，容器自发现与图像构建在 `src/mlv2/core.c`，
+图标数据是上游 `mods/mods_tab_look/mods_tab_icon.rle`（MIT，见 `src/mlv2/NOTICE`）。
 
-### 4.1 地址与结构（反汇编 `.lab/bins/libObj.so` 0x7f0640–0x7f06f0）
+### 4.1 α7C 的 alcor 查找全貌（反汇编 `.lab/bins/libObj.so` 0x7f05f6–0x7f06f2）
 
 ```
-7f0656: push {r3,r4,r5,r6,r7,lr}   ← 前 12 字节与 ILCE-6400 结构完全一致
-7f0658: add  r7, sp, #0
-7f065a: mov  r5, r1
-7f065c: mov  r4, r0
-7f065e: bl   0x7f0626               ← 内部调用目标
-7f0662: cmp  r5, r0                ← 回跳点（bl 的下一条）
-...
-7f06c8: mov.w r0, #0xffffffff       ← 未找到返回 -1
-7f06d4: push {r4,r5,r7,lr}          ← 调用者：record = table + value
-7f06da: bl   0x7f0656
-7f06de: cmp  r0, #0xffffffff
-7f06e8: bl   0x7f0640              ← table = db + header + data_offset
-7f06ec: adds r0, r0, r5            ← record = table + value
+0x7f05f6  header_size = u8[db] & 0x7c
+0x7f0602  mode        = u8[db] & 3        （0=16 位索引表, 1=32 位, 3=两段式）
+0x7f0616  data_offset = (u32[db+4] >> 11) & 0x7ffc
+0x7f0626  entry_count = u32[db+4] & 0x1fff
+0x7f0632  table_base  = db + header_size
+0x7f0640  table       = table_base + data_offset
+0x7f0656  ★索引查找：push {r3-r7,lr}; add r7,sp,#0; mov r5,r1; mov r4,r0; bl 0x7f0626
+0x7f0662  cmp r5,r0  → 索引超出索引表返回 -1；否则按 mode 取槽位
+0x7f0680  mode 0：v = u16[table_base + 2*k]；v == 0xffff → -1，否则返回 v*4
+0x7f06d4  调用者：record = table + 返回值（返回值就是相对 table 的字节偏移）
 ```
 
-### 4.2 关键发现：调用点唯一
+**结论**：容器完全不需要离线解析文件。固件把「块数据库」`db` 直接传给查找函数，
+钩子当场就能读到索引表与记录表——这也是本轮不做 `.uxc` 离线解析的原因。
 
-全库扫描 `bl 0x7f0656` **只有一处**：`7f06da`。
+### 4.2 钩子方案（与上游的差异）
 
-因此**不必改函数入口**（上游做法，需要回放原指令，风险高），
-改为**改这一处调用点**即可覆盖全部调用者，而且：
+上游把代码塞进 `libptp.so` 的 RX 空洞并**回放原指令**。α7C 的 `libObj.so` 没有
+可用的代码空洞（`.text` 内零填充 < 32 B，`.rodata` 里的零区是查找表），所以改成：
 
-* 原函数 `0x7f0656` 保持一字节不动；
-* 我们的处理函数对非 Mods 索引**直接转调原函数**，不需要回放任何原指令；
-* 只有索引 0x012/0x019/0x01a 走我们自己的记录。
+* **改函数入口 12 字节**：`movw ip,#lo ; movt ip,#hi ; bx ip ; nop`。
+  目标地址是指令里的字面量，**没有距离限制，不需要任何代码洞**。
+* **处理函数住在 core 自己的 RWX 映射里**（随 core 一起由 shim 载入）。
+* **非 Mods 索引回放原前言**：处理函数重建
+  `push {r3-r7,lr}; add r7,sp,#0; mov r5,r1; mov r4,r0; blx <0x7f0626>`
+  再跳到 `0x7f0662` 继续原函数主体，**原函数主体一字节不动**。
+  回放时必须把 `r0` 恢复成 `db`：C 处理函数会改写 r0。
 
-### 4.3 待解决
+### 4.3 容器自发现与「不抢占在用资源」
 
-* **代码洞**：处理函数放哪里。6400 用 `/usr/lib/libptp.so` 的 RX padding（`0x11434398`，3176 B）；
-  α7C 的 `libtestcmd.so` 洞只有 2048 B 且已被 shim 占 0x43B。备选：放在 mlv2 core 的 RWX 映射里
-  （core 由 shim 载入，地址运行时才确定），再把调用点的 4 字节 `bl` 改写成跳向 core 的分支。
-  Thumb-2 `BL` 的偏移范围是 ±16 MB，而 `libObj.so`(`0x0604b000`) 与 core 映射之间的距离未知，
-  需要运行时判定距离，必要时放一个 12 字节小跳板（`ldr.w ip,[pc,#4]; bx ip; .word addr`）。
-* **记录格式**：上游 E0522 的记录布局 `{u32 id, u32 format, u16 w, u16 h, u32 size, u32 offset}`
-  与 `format = 0x80000000`（raw RGBA4444）需要在 α7C 的渲染器侧复核。
-* **块 id**：上游用 `*(u16*)(db+2) == 0x66` 认图标块，α7C 的块 id 未验证；
-  更稳的做法是让钩子自己记住 `db`（第 6 栏的资源索引 0x117/0x12f/0x100 一定会先被查一次）。
-* 图标数据现成：`refs/bionz-x-research/mods/mods_tab_look/mods_tab_icon.rle`（1486 B，3 个调色板）。
+`db` 运行时才拿得到，于是让固件自己告诉我们这是哪一块：
+
+1. 钩子每次被调用都检查 `u16[db+2] == 0x66`（图标块）与 `u8[db]&3 == 0`（索引表是 16 位）。
+2. **用 α7C 第 6 栏的真实资源 ID 反证布局**：0x020cc117 / 0x020cc12f / 0x020cc100
+   三个索引必须解析到 `res_id = 0x1a0cc117 / 0x1a0cc12f / 0x1a0cc100` 的记录。
+   对不上就**放弃装钩子**（宁可第 7 格空白，也绝不画错图）。
+3. 在索引表里挑三个 `0xffff` 空槽（优先 0x012/0x019/0x01a）。
+4. 处理函数每次仍会复查该槽位是否还是 `0xffff`：一旦被别的资源占用，自动让位给原函数。
+
+### 4.4 离线验收（Unicorn 端到端，`tools/test_mtl_hook.py`）
+
+`tools/test_mtl_hook.py` 在 Unicorn 里跑**真实的 `core_init()`**（用假的
+`/proc/self/maps` 让它找到 libObj.so），再用合成容器调用被钩住的查找：
+
+```
+PASS  original lookup returns -1 for an empty slot
+PASS  original lookup returns the record offset of a used slot
+PASS  core_init returns 0              （机身日志 tab_icon_hook 00000001）
+PASS  the lookup entry carries our jump
+PASS  stock index 0x117 / 0x12f / 0x100 still resolve to the original record
+PASS  index past the table still resolves to -1
+PASS  an occupied foreign slot is not hijacked
+PASS  our index 0x012 / 0x019 / 0x01a is served by the hook
+PASS  record has the container layout (0x1a0cc012, 0x80000000, 96x66, 12672, off 28)
+PASS  the pixels of state 0 match the upstream image   ← 12672 B 逐字节一致
+```
+
+这套仿真在真机之前就抓出了四个致命缺陷（都已修）：
+
+1. `bx ip` 的编码是 `0x4760`（寄存器在 bit 6..3），误写成 `0x4700` 会跳去 `r0`；
+2. 12 字节补丁的半字数组互相覆盖，`movw`/`movt` 的高半字丢失；
+3. 原序言字节抄成 `e2 ff f7 f7`，实际是 `ff f7 e2 ff`（BL 的半字序），
+   导致「原字节比对」永远失败、钩子永远装不上；
+4. 回放路径没把 `r0` 恢复成 `db`，辅助函数会读到地址 0（真机上就是崩机）。
+
+### 4.5 真机验收（待做）
+
+冷启动 → 装机 → 轻触屏幕 → 半按快门 → 长按 MENU 2 s → 看第 7 格是否出现专属的
+「MODS」图标（上游的青色渐变带 + 白字），同时第 6 格必须仍是原来的 ★。
+机身日志应出现 `tab_icon_hook 00000001`。
 
 ## 5. 机身闪存变更台账（本轮唯一的两处写操作）
 

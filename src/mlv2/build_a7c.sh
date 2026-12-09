@@ -35,11 +35,14 @@ RELOC_VIEW=0x155f6000u
 
 # 2. Core (position-independent Thumb image, zero absolute/GOT relocations).
 "$CC" "${common[@]}" "${target_defs[@]}" -fpie -fvisibility=hidden -c "$D/core.c" -o "$OUT/core.o"
-if "$READELF" -rW "$OUT/core.o" | grep -E "R_ARM_(ABS32|GOT|TARGET1|PLT32|JUMP_SLOT|GLOB_DAT)"; then
-    echo "core.o has absolute or GOT relocations; it would not be position-independent" >&2
-    exit 1
-fi
-"$LD" --build-id=none -T "$D/core.ld" "$OUT/core.o" -o "$OUT/core.elf" \
+"$CC" "${common[@]}" "${target_defs[@]}" -fpie -fvisibility=hidden -c "$D/mlv2_mtl.S" -o "$OUT/core_mtl.o"
+for obj in "$OUT/core.o" "$OUT/core_mtl.o"; do
+    if "$READELF" -rW "$obj" | grep -E "R_ARM_(ABS32|GOT|TARGET1|PLT32|JUMP_SLOT|GLOB_DAT)"; then
+        echo "$obj has absolute or GOT relocations; it would not be position-independent" >&2
+        exit 1
+    fi
+done
+"$LD" --build-id=none -T "$D/core.ld" "$OUT/core.o" "$OUT/core_mtl.o" -o "$OUT/core.elf" \
     "$("$CC" -mthumb "${abi[@]}" -print-libgcc-file-name)"
 
 for f in "$OUT/shim.elf" "$OUT/core.elf"; do

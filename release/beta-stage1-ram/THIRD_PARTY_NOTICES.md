@@ -9,7 +9,7 @@
 
 | 上游仓库 | 参考快照 Commit | 原始许可证 | 本项目致谢与使用范围 |
 | --- | --- | --- | --- |
-| [`ivica00/bionz-x-research`](https://github.com/ivica00/bionz-x-research) | `5fcef14f` | **MIT**（宿主机端 `emulators/qemu-a7c` 等为 **GPL-2.0**） | 感谢其开创性的 SMOD v2 / `mlv2` 模块加载架构、`MenuTouchFull` 思路与 `qemu-a7c` 离线仿真器。本项目在 `src/mlv2/` 与 `src/mods/menu_touch_full/` 中保留完整 MIT 声明，并独立完成了 α7C FW 2.00 PLT `+0x40` 偏移勘误、精简动态链接 `mlv2_guard_compact`、1,500+ 子类弹窗与 `Fn` 精确触控重写。 |
+| [`ivica00/bionz-x-research`](https://github.com/ivica00/bionz-x-research) | `5fcef14f` | **MIT**（宿主机端 `emulators/qemu-a7c` 等为 **GPL-2.0**） | 感谢其开创性的 SMOD v2 / `mlv2` 模块加载架构、`MenuTouchFull` 思路与 `qemu-a7c` 离线仿真器，以及 `mods/mods_tab_look/mods_tab_icon.rle` 的「MODS」页签图标（96×66 RGBA4444，三状态）——本项目的 `src/mlv2/mtl_icon_rle.h` 直接使用该图标数据（MIT）。本项目在 `src/mlv2/` 与 `src/mods/menu_touch_full/` 中保留完整 MIT 声明，并独立完成了 α7C FW 2.00 PLT `+0x40` 偏移勘误、精简动态链接 `mlv2_guard_compact`、1,500+ 子类弹窗与 `Fn` 精确触控重写；α7C 的 alcor 钩子（`src/mlv2/mlv2_mtl.S`）为按本机固件实测布局重写的独立实现。 |
 | [`harrisonzhenghanyu-web/a7c-look-picker`](https://github.com/harrisonzhenghanyu-web/a7c-look-picker) | `343c6199` | **PolyForm Noncommercial 1.0.0**（其 `vendor/zvc_fl4.ko` 与 `vendor/zvc_all_sel1.elf` 按原 `NOTICE` 以 **MIT** 分发） | 感谢其率先在 α7C FW 2.00 真机验证 `zvc_fl4.ko` 实时色彩管线与 `ux::wgtsys` 悬浮层路径。本项目仅按 MIT 许可封装其 `vendor/zvc_fl4.ko` 并自研了独立无 RWX 的 `zvc_ctl.elf` 与全新「Live-View Glass Rail」`LookPicker.mod` UI（未混用任何 GPL-3.0 代码）。 |
 | [`dino2048/ZV-E10-Custom-LUT`](https://github.com/dino2048/ZV-E10-Custom-LUT) | `a30b0180` | **GPL-3.0**（早期 MIT 分支衍生出 `zvc_fl4.ko`） | 感谢其开创性的 `zvc_fl4` 实时 LUT 管线、`FD_*` 协议与 7 项微调 / `/ZVC/` 热导入 / WBI 工程文档思路。本项目未拷贝其当前 HEAD 的 GPL-3.0 源码，仅在阶段 1 中按 MIT 许可调用早期 MIT 分支移植件 `zvc_fl4.ko`，并参考公开文档设计阶段 2 独立路线。 |
 | [`dino2048/zv-e10-toolkit`](https://github.com/dino2048/zv-e10-toolkit) | `c7dc46e6` | **MIT** | 感谢其 Windows 下 Sony USB Service Mode 长度分帧修复（`zve10_senser.py`）与单线程安全会话规范。`release/beta-stage1-ram/vendor_usb/zve10_senser.py` 完整保留其 MIT 许可。 |
@@ -23,7 +23,7 @@
 
 以下 MIT 版权与许可声明适用于随本仓库及 `release/beta-stage1-ram/` 一同分发的上游 MIT 组件：
 
-1. **`bionz-x-research` (`mlv2` / SMOD v2 架构参考与衍生)**：`Copyright (c) 2026 ivica00` (MIT License)
+1. **`bionz-x-research` (`mlv2` / SMOD v2 架构参考与衍生、`mods_tab_look` 的「MODS」页签图标数据)**：`Copyright (c) 2026 ivica00` (MIT License)
 2. **`zvc_fl4.ko`（源自早期 MIT `ZV-E10-Custom-LUT` α7C 移植件）与 `zve10_senser.py` (`zv-e10-toolkit`)**：`Copyright (c) 2026 dino2048` (MIT License)
 3. **`Sony-PMCA-RE` (`pmca/` USB 通信层)**：`Copyright (c) 2015 ma1co` (MIT License)
 

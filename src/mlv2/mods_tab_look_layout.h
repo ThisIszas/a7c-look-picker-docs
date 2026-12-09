@@ -14,10 +14,19 @@
 #define ML_LIBOBJ_BASE  0x05d18000u
 #define MTL_HOOK_ADDR   (ML_LIBOBJ_BASE + 0x7f0656u)
 #define MTL_LOOKUP_OFF  0x7f0656u
+/* The two addresses the hooked prologue needs: the helper its "bl" calls and the
+ * first instruction after that call. The hook handler replays the prologue and
+ * continues there, so the body of the original function is never modified. */
+#define MTL_HELPER_OFF  0x7f0626u
+#define MTL_CONT_OFF    0x7f0662u
 #else
 #define ML_ANCHOR_ADDR  0x1615ec40u
 #define MTL_HOOK_ADDR   0x064b54b6u
 #define MTL_HOOK_ADDR_FW200 0x064b5526u
+#endif
+#ifndef MTL_HELPER_OFF
+#define MTL_HELPER_OFF  0x79d486u
+#define MTL_CONT_OFF    0x79d4c2u
 #endif
 #define ML_ANCHOR_MAGIC 0x444f4d53u
 #define ML_STATE_BYTES  8192u

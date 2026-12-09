@@ -9,6 +9,15 @@ Derived from:
   Source dir : tools/native_camera/mlv2/, tools/native_camera/mods_tab_look_layout.h,
                tools/native_camera/probe_start.S, tools/research/pack_mod*.py
 
+Mods tab artwork (the "MODS" tab icon, 96x66 RGBA4444, three states):
+  Repository : https://github.com/ivica00/bionz-x-research
+  Source dir : mods/mods_tab_look/mods_tab_icon.rle (and make_icon.py that made it)
+  Used in    : src/mlv2/mtl_icon_rle.h (the run length encoded icon, 1486 B),
+               decoded at run time by core.c into the record the alcor hook serves.
+  The hook itself (mlv2_mtl.S) is written for the ILCE-7C: the upstream mod hooks a
+  different firmware and stores its code in a code hole of libptp.so, which the
+  ILCE-7C does not have.
+
 MIT License:
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to deal
