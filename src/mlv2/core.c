@@ -386,6 +386,21 @@ static uint32_t mtl_build(uint32_t k, uint32_t state) {
     return buf;
 }
 
+/* Is the database the container we discovered? The hook sits in libObj.so, so
+ * every user of the resource lookup reaches it - the menu, the playback, all of
+ * them. The offset we answer with is relative to the record table of our own
+ * container, so it is only correct for that container: for any other one the
+ * caller adds the offset to ITS record table and reads a record from a wild
+ * address. That is what froze the camera when the playback screen asked for one
+ * of our three indices: every other container has to run the original code. */
+static int mtl_container_is_ours(uint32_t db) {
+    if (mtl_rd16(db + 2u) != MTL_BLOCK) return 0;
+    uint32_t hdr = mtl_rd8(db) & 0x7cu;
+    uint32_t w = mtl_rd32(db + 4u);
+    uint32_t doff = (w >> 11) & 0x7ffcu;
+    return (db + hdr == mtl_index_base) && (db + hdr + doff == mtl_record_base);
+}
+
 /* Called from the hook handler (mlv2_mtl.S). Returns the offset the caller has to
  * add to the record table, or 0 when the original code has to run. */
 uint32_t mtl_lookup(uint32_t db, uint32_t k) {
@@ -398,6 +413,11 @@ uint32_t mtl_lookup(uint32_t db, uint32_t k) {
         if (!mtl_discover(db)) return 0;   /* retry on the next lookup */
         mtl_ready = 1;
         mtl_note("mtl_ok", mtl_index_base);
+    }
+    /* Only our own container may be answered. */
+    if (!mtl_container_is_ours(db)) {
+        mtl_note("mtl_foreign", db);
+        return 0;
     }
     /* The slot must still be empty; otherwise the original record wins. */
     if (mtl_rd16(mtl_index_base + 2u * k) != 0xffffu) {
@@ -1113,6 +1133,9 @@ static void sd_acknowledge_stop(const Ctx *c) {
     if (fd >= 0) ml_close(fd);
 }
 
+/* Counted, so that a view which keeps rebuilding its tree cannot fill the log. */
+__attribute__((section(".text.zdata"), used)) static volatile uint32_t root_foreign_notes;
+
 static uint32_t core_before_set_root(uint32_t menu, uint32_t root_addr) {
     (void)menu;
     Node *root = (Node *)root_addr;
@@ -1121,6 +1144,24 @@ static uint32_t core_before_set_root(uint32_t menu, uint32_t root_addr) {
         (uint32_t)root->children < 0x00100000u) return root_addr;
     Ctx *c = ctx_get();
     if (!c) return root_addr;
+    /* We extend exactly one tree: the page tab bar of the menu. Another view -
+     * the playback screen builds a tree of the same shape - must not be taken
+     * over, because that would replace its children with our menu tabs and the
+     * firmware would render a tree that does not belong to it. A root that
+     * carries the very children we recorded is the menu again (the firmware
+     * rebuilds it when the menu is opened), everything else is refused. */
+    if (c->root_children[0] && root != c->orig_root) {
+        uint32_t same = 1u;
+        for (uint32_t i = 0; i < 6u; i++)
+            if (root->children[i] != c->root_children[i]) { same = 0u; break; }
+        if (!same) {
+            if (root_foreign_notes < 8u) {   /* the log lives in a 1 MiB tmpfs */
+                root_foreign_notes++;
+                ml_log("root_foreign", root_addr);
+            }
+            return root_addr;
+        }
+    }
     if (sd_disabled(c)) {
         if (root == c->orig_root && root->children == c->root_children && c->original_children) {
             root->children = c->original_children;
@@ -1158,9 +1199,16 @@ static uint32_t core_before_set_root(uint32_t menu, uint32_t root_addr) {
         /* Record what the sixth column owns. On the ILCE-6400 no tab owns property 2; if the
          * ILCE-7C's sixth tab does, that is the resource the Mods tab used to share with it.
          * Logged once per install, into /tmp_bt/mods/mod_loader.log. */
-        if (c->orig_tab5 && c->orig_tab5->vtable) {
+        /* The property getter of the sixth tab. It is only called when the entry
+         * really is a function of the firmware: a tree that is not ours would hand
+         * us a vtable slot that is not a getter at all, and calling that would
+         * take the camera down. */
+        uint32_t vt = c->orig_tab5 ? (uint32_t)c->orig_tab5->vtable : 0u;
+        uint32_t fn = (vt >= 0x04000000u && vt < 0x20000000u && c->orig_tab5)
+                      ? (uint32_t)c->orig_tab5->vtable[32] : 0u;
+        if (fn >= 0x04000000u && fn < 0x20000000u && (fn & 1u)) {
             typedef int (*fn_t)(void *, int32_t, uint32_t *);
-            fn_t getr = (fn_t)c->orig_tab5->vtable[32];
+            fn_t getr = (fn_t)fn;
             uint32_t v2 = 0, v29 = 0, v30 = 0, v31 = 0;
             getr(c->orig_tab5, 2, &v2);
             getr(c->orig_tab5, 29, &v29);
@@ -1332,8 +1380,15 @@ static void refresh_rows(Ctx *c, uint32_t menu, int clear_unused) {
 
 static void core_after_refresh(uint32_t menu) {
     Ctx *c = ctx_get();
-    if (!c) return;
-    if (sd_disabled(c)) return;
+    if (!c || !menu) return;
+    /* Only the menu we extended may be written into. The menu object keeps the
+     * tree it shows at +0x186ac (the firmware stores it there when a root is
+     * set), and the only tree we ever changed is ours - a menu that shows
+     * another tree is another view and must stay untouched. */
+    if (c->orig_root && *(volatile uint32_t *)(menu + 0x186acu) != (uint32_t)c->orig_root) return;
+    int off = sd_disabled(c);
+    if (!off) ((void (*)(void *, int))MLV2_SET_MODE)((void *)(menu + 0x97cu), 3);   /* as in v1 */
+    if (off) return;
     process_reload(c);   /* in place: a new file name waits for the next root setup */
     c->last_menu = menu;
     if (c->orig_root && c->orig_root->children == c->root_children) {

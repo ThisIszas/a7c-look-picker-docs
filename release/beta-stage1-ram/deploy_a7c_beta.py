@@ -8,7 +8,7 @@ Safety invariants (fail-closed):
   1. Pure RAM ONLY: writes ONLY into /tmp_bt (verified 1024 KiB RAM tmpfs).
      ZERO writes to /usr, /system, /tmp (persistent eMMC!), /setting, /etc, or flash.
   2. Double /version.txt == 39119_05.2021111501 firmware lock before any shell action.
-  3. Exact SHA-256 + byte-length verification on all 7 local payloads (151,992 B = 148.4 KiB <= 256 KiB).
+  3. Exact SHA-256 + byte-length verification on all 7 local payloads (152,240 B = 148.7 KiB <= 256 KiB).
   4. Single persistent, single-threaded USB Service Mode session.
   5. Immediate byte-for-byte FileControl READ verification after every WRITE to /tmp_bt.
   6. Read-only `mlv2_guard check` (zero freeze) verified before `mlv2_guard install`.
@@ -85,7 +85,7 @@ class PayloadSpec:
     expected_sha256: str
 
 
-# Locked Stage 1 Beta manifest (total = 151,992 B = 148.4 KiB)
+# Locked Stage 1 Beta manifest (total = 152,240 B = 148.7 KiB)
 BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
     PayloadSpec(
         rel_src="payloads/01_loader/mlv2_guard_compact.elf",
@@ -99,14 +99,14 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         camera_dest="/tmp_bt/mlv2.req",
         mode="644",
         expected_bytes=1216,
-        expected_sha256="23f74f817ac28849152af504a07794454b62639f2e7d75f72bb54fa6a1a0c9eb",
+        expected_sha256="eb695f15331cedb0bb83944df8ce5edb05a8b2aa5d634ef0c4bd4e29778ff83c",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/core.bin",
         camera_dest="/tmp_bt/mlv2/core.bin",
         mode="644",
-        expected_bytes=15408,
-        expected_sha256="59564c59e495fcc4291e6830b4aa5d611a24f58acbacb48e05b486796e006d0e",
+        expected_bytes=15656,
+        expected_sha256="be818ead81c56f53ad56ae6235e15eeb51340825c82e5b0c84dd54e56166742a",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/MenuTouchFull.mod",

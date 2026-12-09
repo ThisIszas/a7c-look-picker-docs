@@ -72,13 +72,18 @@ uint32_t ml_before_set_root(uint32_t menu, uint32_t root) {
 }
 
 void ml_after_refresh(uint32_t menu) {
+    ShimState *s = shim_state(0);
+    if (s && s->after_refresh) {
+        /* The core owns the menu: it knows which view the menu shows and decides
+         * what may be written into it. Without a core the v1 behaviour stands. */
+        s->after_refresh(menu);
+        return;
+    }
     int fd = ml_open(MLV2_SD_DISABLED, ML_O_RDONLY);
     if (fd < 0)
         ((void (*)(void *, int))MLV2_SET_MODE)((void *)(menu + 0x97cu), 3);   /* as in v1 */
     else
         ml_close(fd);
-    ShimState *s = shim_state(0);
-    if (s && s->after_refresh) s->after_refresh(menu);
 }
 
 int ml_before_enter(uint32_t menu, uint32_t leaf) {

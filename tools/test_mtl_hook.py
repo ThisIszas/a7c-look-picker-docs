@@ -43,6 +43,7 @@ ALCOR_HI = 0x7F0700
 ANCHOR = 0x16384000
 CONTAINER = 0x30000000
 CONTAINER2 = 0x31000000
+CONTAINER3 = 0x32000000    # a second container of the very same image block
 STACK = 0x40000000
 HEAP = 0x50000000
 RET = 0x60000000
@@ -95,6 +96,7 @@ def main(argv: list[str]) -> int:
     uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
     for base, size in ((CORE_BASE, 0x10000), (LIBOBJ_BASE + ALCOR_LO - 0x500, 0x2000),
                        (ANCHOR, 0x1000), (CONTAINER, 0x10000), (CONTAINER2, 0x10000),
+                       (CONTAINER3, 0x10000),
                        (STACK, 0x10000), (HEAP, 0x200000), (RET, 0x1000)):
         uc.mem_map(base, size, UC_PROT_ALL)
     uc.mem_write(CORE_BASE, core[20:])
@@ -104,6 +106,7 @@ def main(argv: list[str]) -> int:
 
     uc.mem_write(DB, build_container(0x66))
     uc.mem_write(CONTAINER2, build_container(0x67))   # a foreign image block
+    uc.mem_write(CONTAINER3, build_container(0x66))   # a second container of our block
 
     heap_next = [HEAP]
     maps_off = [0]
@@ -202,6 +205,15 @@ def main(argv: list[str]) -> int:
               after[k] == orig[k], "0x%08x vs 0x%08x" % (after[k], orig[k]))
     check("index past the table still resolves to -1", after[0x200] == 0xFFFFFFFF)
     check("an occupied foreign slot is not hijacked", after[0x13] == orig[0x13])
+
+    # A second container of the very same image block belongs to another view (the
+    # playback screen draws its own icons out of its own container). The offset we
+    # answer with only fits the record table of our own container: serving the
+    # second one would make the caller read a record from a wild address, which
+    # is what froze the camera when the playback screen was opened.
+    same_block = call(LIBOBJ_BASE + ALCOR_OFF, CONTAINER3, 0x012)
+    check("a second container of the same block is left to the original code",
+          same_block == 0xFFFFFFFF, "0x%08x" % same_block)
 
     served = {}
     for st, k in enumerate(OURS):
