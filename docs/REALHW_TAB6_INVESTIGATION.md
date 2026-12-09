@@ -211,12 +211,25 @@ PASS  the pixels of state 0 match the upstream image   ← 12672 B 逐字节一�
 `mtl_orig`（原字节不符）/ `mtl_prot`（mprotect 失败）/ `mtl_geom`（表几何）/
 `mtl_k_rid`（第 6 栏资源反证失败）/ `mtl_o_busy`（我们的槽位被占）/ `mtl_ok` / `mtl_serve`。
 
-### 4.6 第二轮真机验收（待做）
+### 4.6 第二轮真机验收（通过）
 
-冷启动 → 装机 → 轻触屏幕 → 半按快门 → 长按 MENU 2 s → 看第 7 格是否出现专属的
-「MODS」图标（上游的青色渐变带 + 白字），同时第 6 格必须仍是原来的 ★。
-机身日志应出现 `tab_icon_hook 00000001`，以及 `mtl_ok` / `mtl_serve`；
-若仍空白，日志会直接指出卡在哪一步。
+用户实机确认（2026-12-10）：
+
+| 验收项 | 结果 |
+| --- | --- |
+| 第 7 格（Mods）图标 | ✅ 出现专属的 MODS 图标（青色渐变带 + 白字） |
+| 第 6 格（Look）图标 | ✅ 仍是原来的 ★，没有被 Mods 页签重绘 |
+| 长按 MENU 2 s | ✅ 弹出 Look Picker 浮窗 |
+| 机身稳定性 | ✅ 全程正常，无卡死 / 黑屏 |
+
+装机审计：`check-only-5.json` / `deploy-4.json`（7 个载荷全部上传并回读一致，
+`FREEZE threads=194` → `RESUME count=194 result=0`，`INSTALL_RC=0`，
+`im.elf PID=162 alive & unchanged`）。
+
+> 顺带修的：`--mode status` 之前必须先跑 7 条 framed shell 预检。机身一旦因为
+> 上一个会话中断而停在 service mode，shell 就不再回帧，日志也就读不到
+> （本轮连续三次卡在认证握手）。现在 status **先用 FileControl 直读两个日志文件**
+> （与载荷回读同一条协议，不经过 shell），shell 那部分改为尽力而为。
 
 > 注：**没有**采用「让第 7 格复用第 6 栏的 ★」这条退路。那正是本轮第 6 栏错乱的
 > 根因（两个页签共用同一张贴图，固件按资源 ID 复用，第 6 栏被第 7 页签的状态重绘），

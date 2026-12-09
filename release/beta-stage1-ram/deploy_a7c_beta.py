@@ -400,6 +400,51 @@ def upload_and_verify_ram_file(camera, dest: str, data: bytes) -> dict:
     }
 
 
+def _read_camera_file(camera, path: str) -> dict:
+    """Read one camera file over FileControl.
+
+    FileControl READ does not need the framed shell, so it still works when the
+    shell service is wedged (a busy or wedged menu process leaves the camera in
+    service mode with a half open shell session)."""
+    try:
+        resp, data = read_path_filecontrol(camera, path)
+    except Exception as exc:
+        return {"path": path, "method": "filecontrol", "error": str(exc)}
+    body = b"" if data is None else bytes(data)
+    return {
+        "path": path,
+        "method": "filecontrol",
+        "status": resp,
+        "bytes": len(body),
+        "output": body.decode("utf-8", errors="replace"),
+    }
+
+
+def _collect_status(camera) -> dict:
+    """Status dump. The logs come first and are read over FileControl, the rest is
+    best effort: a wedged shell must not cost us the camera logs."""
+    out: dict = {}
+    for tag, path in (
+        ("mod_loader_log", "/tmp_bt/mods/mod_loader.log"),
+        ("look_picker_log", "/tmp_bt/mods/look_picker.log"),
+    ):
+        out[tag] = _read_camera_file(camera, path)
+        print("[a7c-beta] %s (%s, %d B):" % (tag, path, out[tag].get("bytes", 0)), flush=True)
+        for line in out[tag].get("output", "").splitlines():
+            print("    " + line, flush=True)
+    try:
+        out["im_pid"] = exec_readonly_shell(camera.dev, "im_pid", "pidof im.elf")
+        out["modules"] = exec_readonly_shell(camera.dev, "modules", "busybox cat /proc/modules")
+        out["tmp_bt"] = exec_readonly_shell(
+            camera.dev, "tmp_bt", "ls -la /tmp_bt /tmp_bt/mlv2 /tmp_bt/mods 2>&1"
+        )
+        out["zvc_stat"] = exec_readonly_shell(camera.dev, "zvc_stat", "/tmp_bt/zvc_ctl stat 2>&1")
+    except Exception as exc:
+        out["shell_error"] = str(exc)
+        print("[a7c-beta] Shell status unavailable: %s" % exc, flush=True)
+    return out
+
+
 def _collect_live_preflight(dev) -> dict[str, dict]:
     out = {
         "proc_version": exec_readonly_shell(dev, "proc_version", "busybox cat /proc/version"),
@@ -463,6 +508,12 @@ def run_session(mode: str, usb_backend: str, out_log: Path | None) -> int:
             time.sleep(0.8)
             _drain_terminal(camera.dev, 0.7)
 
+            if mode == "status":
+                # The status dump must not depend on the framed shell: a wedged shell
+                # is exactly the state we most need the logs from.
+                record["status"] = _collect_status(camera)
+                return
+
             pre = _collect_live_preflight(camera.dev)
             record["preflight"] = pre
             info = validate_camera_preflight(pre)
@@ -471,23 +522,6 @@ def run_session(mode: str, usb_backend: str, out_log: Path | None) -> int:
             print(f"[a7c-beta] Preflight PASS: kernel=3.0.27_nl-rt106, /tmp_bt=tmpfs, im.elf PID={im_pid}", flush=True)
 
             if mode == "check-only":
-                return
-
-            if mode == "status":
-                record["status"] = {
-                    "im_pid": exec_readonly_shell(camera.dev, "im_pid", "pidof im.elf"),
-                    "modules": exec_readonly_shell(camera.dev, "modules", "busybox cat /proc/modules"),
-                    "tmp_bt": exec_readonly_shell(
-                        camera.dev, "tmp_bt", "ls -la /tmp_bt /tmp_bt/mlv2 /tmp_bt/mods 2>&1"
-                    ),
-                    "mod_loader_log": exec_readonly_shell(
-                        camera.dev, "mod_loader_log", "busybox cat /tmp_bt/mods/mod_loader.log 2>&1"
-                    ),
-                    "look_picker_log": exec_readonly_shell(
-                        camera.dev, "look_picker_log", "busybox cat /tmp_bt/mods/look_picker.log 2>&1"
-                    ),
-                    "zvc_stat": exec_readonly_shell(camera.dev, "zvc_stat", "/tmp_bt/zvc_ctl stat 2>&1"),
-                }
                 return
 
             print("[a7c-beta] Creating /tmp_bt/mlv2 and /tmp_bt/mods...", flush=True)
