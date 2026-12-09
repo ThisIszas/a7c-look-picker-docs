@@ -89,6 +89,27 @@ sha256 `ffaeace431ad13b3174910f9b58f8cb369fd019f8f39fa0468fcc3e24b52da7c`。
 ABI 门禁：core.elf `0x5000200`(exec) / core.o `0x5000000`(reloc) / guard `0x5000200` /
 shim `0x5000200`，glibc 依赖仅 `GLIBC_2.4`。release 载荷同步为 147,444 B（144.0 KiB）。
 
+### 3.1 真机验收结果（已通过）
+
+冷启动 → `check-only` PASS → `deploy` PASS：
+
+```
+STATE hooks=stock v1_build=-1 shim=zero      ← 冷启动确认上一轮 hook 已清干净
+INSTALLED shim=045c9800..045c9c48 hooks=045c9b3d,045c9b8d,045c9b9d
+RESUME count=194 result=0
+MLV2_RESULT=0 changed=1 / INSTALL_RC=0
+im.elf PID=162 alive & unchanged
+```
+
+机身 `/tmp_bt/mlv2/core.bin` 回读 sha256 = `ffaeace4…52da7c`（= 本轮新编译那份，逐字节一致）。
+
+**用户现场确认：第 6 栏恢复正常，第 7 格为空（预期，第 7 页签尚无自己的图标）。**
+第 6 栏正文（我的菜单设置 + 6 个 LookPicker 档位）不受影响。
+
+> 注：core 必须在冷启动后重装。α7C 的 `core_init` 遇到已有 ctx（`mod_count != 0`）直接
+> `core_refuse` 返回 -1，core 不能在运行中热替换；不冷启动时 deploy 会打印
+> `ALREADY_INSTALLED` 并跳过装机，机身跑的还是旧 core。
+
 ## 4. 下一步：第 7 页签自己的图标（alcor 钩子移植）
 
 上游 MIT 的 ModsTabLook（`refs/bionz-x-research/tools/native_camera/mods_tab_look.c`）
