@@ -1,0 +1,275 @@
+patch --- a/hw/arm/sony_a7c.c
+patch +++ b/hw/arm/sony_a7c.c
+--- a/hw/arm/sony_a7c.c
++++ b/hw/arm/sony_a7c.c
+@@ -1910,6 +1910,7 @@
+     int ev;                         /* exposure compensation dial -9..+9 */
+ } a7c_rear;
+ static const QemuInputHandler a7c_rear_handler;
++static QemuInputHandlerState *a7c_rear_hs;
+ static const MemoryRegionOps a7c_wheel_ops;
+ static void a7c_rear_reset(void *opaque);
+ 
+@@ -1935,7 +1936,16 @@
+             a7c_rear.adc = adc;
+             if (rc && *rc && strcmp(rc, "0")) {
+                 a7c_rear.on = true;
+-                qemu_input_handler_register(NULL, &a7c_rear_handler);
++                /*
++                 * v2.2 (V5.0): QEMU 10.1's qemu_input_event_send_impl() hands a
++                 * key event to exactly ONE handler -- the first one whose mask
++                 * matches and that is not bound to a console
++                 * (qemu_input_find_handler()).  Put the rear controls at the
++                 * head of the list so the camera keys cannot be swallowed by
++                 * another console-less handler.
++                 */
++                a7c_rear_hs = qemu_input_handler_register(NULL, &a7c_rear_handler);
++                qemu_input_handler_activate(a7c_rear_hs);
+                 {
+                     MemoryRegion *w = g_new0(MemoryRegion, 1);
+                     memory_region_init_io(w, NULL, &a7c_wheel_ops, NULL,
+@@ -2337,6 +2347,66 @@
+     .valid.max_access_size = 4,
+ };
+ 
++/*
++ * v2.2 (V5.0): the CAkey bytes in the guest RAM are a LEVEL that the camera
++ * samples at its own pace (seconds apart).  A single write at key-down is
++ * not enough -- the camera overwrites the buffer long before it looks, so
++ * the press is lost and MENU/PLAY never reach the camera.  Re-write the key
++ * bits every A7C_CAKEY_POKE_MS virtual ms while a key is held, and for
++ * A7C_CAKEY_POKE_GRACE_MS after the release so the camera also sees the
++ * key-up.  Only the two key bits are touched; every other byte of the
++ * buffer is preserved (read-modify-write).
++ */
++static QEMUTimer *a7c_cakey_timer;
++static int64_t a7c_cakey_grace_end;
++
++static void a7c_cakey_poke(void)
++{
++    static const hwaddr at[] = { 0x034433A4 + 28, 0x04447B30, 0x044E90C2,
++                                 0x0454B51B, 0x04613544, 0x04613674 };
++    for (size_t i = 0; i < ARRAY_SIZE(at); i++) {
++        uint8_t k[2];
++        address_space_read(&address_space_memory, at[i],
++                           MEMTXATTRS_UNSPECIFIED, k, 2);
++        k[0] = (k[0] & ~0x06) | (a7c_rear.cakey & 0x06);
++        k[1] = (k[1] | 0x06) & ~(a7c_rear.cakey >> 8);
++        address_space_write(&address_space_memory, at[i],
++                            MEMTXATTRS_UNSPECIFIED, k, 2);
++    }
++    if (getenv("A7C_CAKEY_POKE_LOG")) {
++        fprintf(stderr, "a7c cakey poke t=%" PRId64 "ms cakey=%04x\n",
++                qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL), a7c_rear.cakey);
++    }
++}
++
++static void a7c_cakey_tick(void *opaque)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    int ms = getenv("A7C_CAKEY_POKE_MS")
++        ? atoi(getenv("A7C_CAKEY_POKE_MS")) : 50;
++
++    if (ms < 5) {
++        ms = 5;
++    }
++    a7c_cakey_poke();
++    if (a7c_rear.cakey || now < a7c_cakey_grace_end) {
++        timer_mod(a7c_cakey_timer, now + (int64_t)ms * SCALE_MS);
++    }
++}
++
++static void a7c_cakey_poke_arm(void)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    int grace = getenv("A7C_CAKEY_POKE_GRACE_MS")
++        ? atoi(getenv("A7C_CAKEY_POKE_GRACE_MS")) : 1000;
++
++    if (!a7c_cakey_timer) {
++        a7c_cakey_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, a7c_cakey_tick, NULL);
++    }
++    a7c_cakey_grace_end = now + (int64_t)grace * SCALE_MS;
++    timer_mod(a7c_cakey_timer, now + SCALE_MS);
++}
++
+ static void a7c_rear_key_do(QKeyCode code, bool down)
+ {
+     static const struct {
+@@ -2459,17 +2529,13 @@
+              * found by diffing memory with PLAY held), which input.ko reads
+              * through the front_key UIPC request.
+              */
+-            static const hwaddr at[] = { 0x034433A4 + 28, 0x04447B30, 0x044E90C2,
+-                                         0x0454B51B, 0x04613544, 0x04613674 };
+-            for (int i = 0; i < ARRAY_SIZE(at); i++) {
+-                uint8_t k[2];
+-                address_space_read(&address_space_memory, at[i],
+-                                   MEMTXATTRS_UNSPECIFIED, k, 2);
+-                k[0] = (k[0] & ~0x06) | (a7c_rear.cakey & 0x06);
+-                k[1] = (k[1] | 0x06) & ~(a7c_rear.cakey >> 8);
+-                address_space_write(&address_space_memory, at[i],
+-                                    MEMTXATTRS_UNSPECIFIED, k, 2);
+-            }
++            /*
++             * v2.2 (V5.0): that write happened once, at key-down; the camera
++             * reads the level seconds later, by which time the bytes are
++             * stale.  Write them again for as long as the key is held.
++             */
++            a7c_cakey_poke();
++            a7c_cakey_poke_arm();
+         }
+         return;
+     }
+@@ -2540,8 +2606,17 @@
+         a7c_keyhold.timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, a7c_keyhold_tick, NULL);
+     }
+     if (code >= Q_KEY_CODE__MAX) {
++        if (getenv("A7C_KEY_LOG")) {
++            fprintf(stderr, "a7c key %d %s (unmapped)\n", (int)code,
++                    key->down ? "down" : "up");
++        }
+         return;
+     }
++    if (getenv("A7C_KEY_LOG")) {
++        fprintf(stderr, "a7c key %s %s cakey=%04x latch=%04x\n",
++                QKeyCode_str(code), key->down ? "down" : "up",
++                a7c_rear.cakey, a7c_rear.cakey_latch);
++    }
+     if (key->down) {
+         if (a7c_keyhold.pending[code]) {
+             /* pressed again before the delayed release: release first */
+@@ -2769,6 +2844,7 @@
+     info_report("sony-a7c: power-chip ch0 replies 05..08 from %s", fn);
+ }
+ static int64_t a7c_ch0_last_chunk_ns;
++static int64_t a7c_ch0_first_chunk_ns;
+ 
+ static void a7c_ch0_xfer(void *opaque, int ch, uint8_t *buf, int len)
+ {
+@@ -2814,6 +2890,9 @@
+         }
+         a7c_ch0_upload_seen = true;
+         a7c_ch0_last_chunk_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++        if (!a7c_ch0_first_chunk_ns) {
++            a7c_ch0_first_chunk_ns = a7c_ch0_last_chunk_ns;
++        }
+     }
+     if (known && cmd == 0x0E) {
+         a7c_ch0_sum = 0;
+@@ -2865,9 +2944,27 @@
+  */
+ static bool a7c_ch0_loading(void)
+ {
+-    return a7c_ch0_upload_seen &&
+-           qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - a7c_ch0_last_chunk_ns <
+-           300 * SCALE_MS;
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    int64_t max_ms = getenv("A7C_CH0_LOAD_MAX_MS")
++        ? atoi(getenv("A7C_CH0_LOAD_MAX_MS")) : 0;
++
++    if (!a7c_ch0_upload_seen ||
++        now - a7c_ch0_last_chunk_ns >= 300 * SCALE_MS) {
++        return false;
++    }
++    /*
++     * v2.2 (V5.0): the loading window must be bounded.  While it is
++     * open the micro's strobe is pinned HIGH, and a high strobe at
++     * the camera's engine tick makes the CPU skip its own slot-A
++     * exchange ("FrtComSkip") -- that is how MENU/PLAY stopped
++     * reaching the camera once live view was up.  A7C_CH0_LOAD_MAX_MS
++     * caps the total loading time (0 = unbounded, the old behaviour).
++     */
++    if (max_ms > 0 && a7c_ch0_first_chunk_ns &&
++        now - a7c_ch0_first_chunk_ns >= (int64_t)max_ms * SCALE_MS) {
++        return false;
++    }
++    return true;
+ }
+ 
+ /* debug (v1.16): A7C_SM_TXLOG=1 prints each CPU frame type when it changes */
+@@ -3170,7 +3267,24 @@
+  */
+ static void a7c_sm_tick(void *opaque)
+ {
+-    if (a7c_ch0_loading()) {
++    if (getenv("A7C_CH0_LOG")) {
++        static int64_t last;
++        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++
++        if (now - last >= 1000 * SCALE_MS) {
++            last = now;
++            fprintf(stderr, "a7c ch0 t=%" PRId64 "ms seen=%d age=%" PRId64
++                    "ms first=%" PRId64 "ms loading=%d\n",
++                    qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL),
++                    (int)a7c_ch0_upload_seen,
++                    a7c_ch0_upload_seen
++                        ? (now - a7c_ch0_last_chunk_ns) / SCALE_MS : -1,
++                    a7c_ch0_upload_seen
++                        ? (now - a7c_ch0_first_chunk_ns) / SCALE_MS : -1,
++                    (int)a7c_ch0_loading());
++        }
++    }
++    if (a7c_ch0_loading() && !getenv("A7C_SM_STROBE_LOW")) {
+         /* strobe high = the CPU skips its slot-A exchange */
+         qemu_set_irq(qdev_get_gpio_in(a7c_sm.gpio, A7C_SM_STROBE), 1);
+         a7c_sm.step = 1;
+@@ -3180,10 +3294,55 @@
+     if (!a7c_caif.rx_active) {
+         qemu_set_irq(qdev_get_gpio_in(a7c_sm.gpio, A7C_SM_REQUEST), 0);
+     }
+-    a7c_sm.step ^= 1;
+-    qemu_set_irq(qdev_get_gpio_in(a7c_sm.gpio, A7C_SM_STROBE), a7c_sm.step);
+-    timer_mod(a7c_sm.tick, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+-              (a7c_sm.step ? SCALE_MS : 49 * SCALE_MS));
++    /*
++     * v2.2 (V5.0): the micro strobe is a 1 ms/50 ms wave in *virtual* time,
++     * so it is phase-locked to the camera engine tick: the CPU can end up
++     * sampling the high phase on every tick and skip its own slot-A
++     * exchange for good ("FrtComSkip").  The front keys (MENU/PLAY) only
++     * reach the camera through that exchange, so the wave is now jittered
++     * (A7C_SM_STROBE_JITTER_MS) with a shorter high phase
++     * (A7C_SM_STROBE_HI_US); A7C_SM_STROBE_LOW=1 holds the strobe low, i.e.
++     * the CPU never skips its exchange.
++     */
++    {
++        int hi_us = getenv("A7C_SM_STROBE_HI_US")
++            ? atoi(getenv("A7C_SM_STROBE_HI_US")) : 1000;
++        int period = getenv("A7C_SM_STROBE_MS")
++            ? atoi(getenv("A7C_SM_STROBE_MS")) : 50;
++        int jitter = getenv("A7C_SM_STROBE_JITTER_MS")
++            ? atoi(getenv("A7C_SM_STROBE_JITTER_MS")) : 0;
++        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++        int64_t hi_ns = (int64_t)hi_us * 1000;
++        int64_t low_ns = (int64_t)period * SCALE_MS - hi_ns;
++
++        if (hi_us < 1) {
++            hi_us = 1;
++            hi_ns = 1000;
++        }
++        if (period < 2) {
++            period = 2;
++        }
++        if (low_ns < hi_ns) {
++            low_ns = hi_ns;
++        }
++        if (jitter > 0) {
++            /* xorshift: the phase drifts, so the CPU tick cannot lock on */
++            static uint32_t seed = 0x13579bdfu;
++
++            seed ^= seed << 13;
++            seed ^= seed >> 17;
++            seed ^= seed << 5;
++            low_ns += (int64_t)(seed % (uint32_t)(jitter * 1000000 + 1));
++        }
++        if (getenv("A7C_SM_STROBE_LOW")) {
++            qemu_set_irq(qdev_get_gpio_in(a7c_sm.gpio, A7C_SM_STROBE), 0);
++            timer_mod(a7c_sm.tick, now + (int64_t)period * SCALE_MS);
++            return;
++        }
++        a7c_sm.step ^= 1;
++        qemu_set_irq(qdev_get_gpio_in(a7c_sm.gpio, A7C_SM_STROBE), a7c_sm.step);
++        timer_mod(a7c_sm.tick, now + (a7c_sm.step ? hi_ns : low_ns));
++    }
+ }
+ 
+ /*
