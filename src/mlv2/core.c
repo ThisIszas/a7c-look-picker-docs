@@ -249,19 +249,24 @@ static int node_resid_prop(Node *n, int32_t prop, uint32_t *out) {
         *out = prop == 29 ? 0x020cc012u : 0x020cc000u + (uint32_t)prop - 5u;
         return 1;
     }
-    if (c && n == &c->tab_node && prop == 2) {
-        /* Property 2 is the resource of the second tab-bar widget. On the ILCE-6400 no real tab
-         * owns it, so the firmware applied its own default to every tab and forwarding the Mods
-         * tab's request to the sixth tab was harmless. On the ILCE-7C the sixth tab owns a real
-         * property-2 resource, so the Mods tab and the sixth column ended up on one resource and
-         * the sixth column was repainted from the Mods tab's state. Answer "no such property" so
-         * the firmware applies its default and the sixth column keeps its own resource. */
+    if (c && n == &c->tab_node && (prop == 2 || prop == 29 || prop == 30 || prop == 31)) {
+        /* The Mods tab must not borrow anything from the sixth tab.
+         *
+         * Measured on the ILCE-7C FW 2.00 body (2026-12-09, /tmp_bt/mods/mod_loader.log):
+         *   tab6_prop2      = 0            the sixth tab owns NO property-2 resource
+         *   tab6_icon       = 0x020cc117   its inactive tab artwork
+         *   tab6_icon_cur   = 0x020cc12f   its current tab artwork
+         *   tab6_icon_focus = 0x020cc100   its tab-bar focus artwork
+         * So the property-2 forwarding this file used to do was a no-op on the 7C (the
+         * sixth tab owns no property 2), and the real leak was the artwork properties:
+         * forwarding 29/30/31 handed the Mods tab the sixth tab's own resource IDs, the
+         * firmware reused one texture for both tabs, and the sixth column was repainted
+         * from the Mods tab's state. Answer "no such property" for all four so the
+         * firmware applies its own default and the sixth column keeps its resources.
+         * The Mods tab gets a real artwork of its own once the alcor hook lands
+         * (libObj.so + 0x7f0656, see mods_tab_look_layout.h). */
         *out = 0;
         return 0;
-    }
-    if (c && n == &c->tab_node && (prop == 29 || prop == 30 || prop == 31) && c->orig_tab5) {
-        typedef int (*fn_t)(void *, int32_t, uint32_t *);
-        return ((fn_t)c->orig_tab5->vtable[32])(c->orig_tab5, prop, out);
     }
     *out = 0;
     return 0;
