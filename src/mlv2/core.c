@@ -1136,6 +1136,29 @@ static void sd_acknowledge_stop(const Ctx *c) {
 /* Counted, so that a view which keeps rebuilding its tree cannot fill the log. */
 __attribute__((section(".text.zdata"), used)) static volatile uint32_t root_foreign_notes;
 
+#if defined(MLV2_TARGET_A7C)
+/* Is this the page tab bar of the menu? The sixth tab answers with the stock tab
+ * bar artwork - 0x020cc117, measured on the ILCE-7C body (mod_loader.log,
+ * tab6_icon). Every other view builds a tree of its own: the shooting screen,
+ * the playback. Taking such a tree over would replace its children with our
+ * menu tabs, and the firmware would then render a tree that is not its own.
+ * The node pointers cannot be compared for that: the firmware rebuilds the menu
+ * tree whenever the menu is opened, so the children are new objects every
+ * time - only the artwork id tells the tab bar from another tree. */
+static int root_is_tabbar(Node *root) {
+    Node *tab = (Node *)root->children[5];
+    if (!tab || !tab->vtable) return 0;
+    uint32_t vt = (uint32_t)tab->vtable;
+    if (vt < 0x04000000u || vt >= 0x20000000u) return 0;
+    uint32_t fn = (uint32_t)tab->vtable[32];
+    if (fn < 0x04000000u || fn >= 0x20000000u || !(fn & 1u)) return 0;
+    typedef int (*fn_t)(void *, int32_t, uint32_t *);
+    uint32_t res = 0;
+    if (((fn_t)fn)(tab, 29, &res) != 1) return 0;
+    return res == 0x020cc117u;
+}
+#endif
+
 static uint32_t core_before_set_root(uint32_t menu, uint32_t root_addr) {
     (void)menu;
     Node *root = (Node *)root_addr;
@@ -1144,24 +1167,16 @@ static uint32_t core_before_set_root(uint32_t menu, uint32_t root_addr) {
         (uint32_t)root->children < 0x00100000u) return root_addr;
     Ctx *c = ctx_get();
     if (!c) return root_addr;
-    /* We extend exactly one tree: the page tab bar of the menu. Another view -
-     * the playback screen builds a tree of the same shape - must not be taken
-     * over, because that would replace its children with our menu tabs and the
-     * firmware would render a tree that does not belong to it. A root that
-     * carries the very children we recorded is the menu again (the firmware
-     * rebuilds it when the menu is opened), everything else is refused. */
-    if (c->root_children[0] && root != c->orig_root) {
-        uint32_t same = 1u;
-        for (uint32_t i = 0; i < 6u; i++)
-            if (root->children[i] != c->root_children[i]) { same = 0u; break; }
-        if (!same) {
-            if (root_foreign_notes < 8u) {   /* the log lives in a 1 MiB tmpfs */
-                root_foreign_notes++;
-                ml_log("root_foreign", root_addr);
-            }
-            return root_addr;
+    /* Only the page tab bar of the menu may be extended. */
+#if defined(MLV2_TARGET_A7C)
+    if (!root_is_tabbar(root)) {
+        if (root_foreign_notes < 8u) {   /* the log lives in a 1 MiB tmpfs */
+            root_foreign_notes++;
+            ml_log("root_foreign", root_addr);
         }
+        return root_addr;
     }
+#endif
     if (sd_disabled(c)) {
         if (root == c->orig_root && root->children == c->root_children && c->original_children) {
             root->children = c->original_children;

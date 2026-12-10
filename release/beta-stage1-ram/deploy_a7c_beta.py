@@ -106,7 +106,7 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         camera_dest="/tmp_bt/mlv2/core.bin",
         mode="644",
         expected_bytes=15656,
-        expected_sha256="be818ead81c56f53ad56ae6235e15eeb51340825c82e5b0c84dd54e56166742a",
+        expected_sha256="3dfb50e8c97e7203b3a0746cba1b14dbf297b06a727090d121ff80f028007e65",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/MenuTouchFull.mod",
