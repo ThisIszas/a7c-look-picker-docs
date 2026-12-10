@@ -464,6 +464,8 @@ def _collect_status(camera) -> dict:
         out["setting_zvc_ls"] = exec_readonly_shell(camera.dev, "setting_zvc_ls", "ls -la /setting/zvc 2>&1")
         out["mounts_setting"] = exec_readonly_shell(camera.dev, "mounts_setting", "cat /proc/mounts | grep -i -E \"setting|/etc\"")
         out["etc_ls"] = exec_readonly_shell(camera.dev, "etc_ls", "ls -la /etc 2>&1")
+        out["snd_dir"] = exec_readonly_shell(camera.dev, "snd_dir", "ls -la /usr/share/avsystemsound 2>&1")
+        out["snd_beeplist"] = exec_readonly_shell(camera.dev, "snd_beeplist", "busybox cat /usr/share/avsystemsound/beeplist.txt 2>&1")
         for tag, path in (
             ("etc_autoexec_sh", "/etc/autoexec.sh"),
             ("zvc_boot_log", "/setting/zvc/zvc-boot.log"),
