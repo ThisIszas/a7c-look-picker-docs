@@ -340,6 +340,79 @@ release 载荷同步为 151,992 B（148.4 KiB），`--mode verify-local` 通过�
 shim 也改了，`mlv2.req` 随之变为 1,216 B、sha256 `eb695f15331cedb0bb83944df8ce5edb05a8b2aa5d634ef0c4bd4e29778ff83c`；
 release 载荷 152,240 B（148.7 KiB）。
 
+
+### 4.10 第 7 格消失 + 一按 MENU 就重启（2026-12-10 真机复验，已修并验收通过）
+
+**现象**：改完 `bb6ee43` / `cbae09a` 装机后，第 7 格 ★ Mods 不出现；拔线按 MENU，相机当场闪黑重启；重启后相册正常。
+
+**第一层归因：不是代码，是 `/tmp_bt` 被重新挂载**
+
+`/tmp_bt` 是 1 MiB tmpfs，由蓝牙栈按需挂载。装机后约 40 秒机身重启 → tmpfs 整片清空 → 7 份载荷连同 im.elf 上的内存钩子一起消失。
+
+证据：`/proc/uptime`（1448 s → 19:45:35 启动）、`/proc/mounts`（`none /tmp_bt tmpfs … size=1024k`）、`dmesg`（仅 `[0.85x] Restarting tasks ... done.`，无 panic / watchdog）、`ps`（PID 1 = launch_shell.elf，im.elf = 162）。
+**推论**：上一轮「回放卡死已修」的真机结论作废——钩子根本没装，相册不卡是必然的，不是修复的功劳。
+
+**第二层归因：崩溃与装机无关，与「拔线后按 MENU」有关**
+
+* 不拔线连续观测 58 秒（6 次 status）：uptime 1570.5 → 1627.9 单调、`/tmp_bt` 完好 → **装机本身不会让机身崩**
+* 三档二分（每档冷启动 + 装机 + 拔线按 MENU）：
+
+| 档位 | core | 结果 |
+| --- | --- | --- |
+| `530ea4c` | 15,408 B / `59564c59` | 第 7 格出现，相机不重启（基线） |
+| `bb6ee43` | 15,656 B / `be818ead` | **一按 MENU 就闪黑重启** |
+| `cbae09a` | 15,656 B / `3dfb50e8` | 同上 |
+
+**根因：`core_after_refresh` 的 SET_MODE 调用少加了运行时基址偏移**
+
+`bb6ee43` 把 `SET_MODE(menu+0x97c, 3)` 从 shim 挪进 core。shim 是重定位构建（`-DMLV2_VIEW_BASE="$RELOC_VIEW"`），地址是活的；core 是位置无关镜像，`MLV2_SET_MODE` 只是**参考基址**算出来的常量（`0x1576EB7D`），必须用 `VIEW()` 加 `core_view_bias`（`0xa77000`）才是机身里的真实地址（`0x161E5B7D`）。少加的这 0xa77000 指向 RAM 空洞 → 一按 MENU 触发 refresh 就跳进野地址 → 闪黑重启。
+
+反汇编（修复前）：
+
+```
+2e0c: ldr  r3, [pc, #88]     ; 0x1576eb7d（参考基址，没有偏移）
+2e14: blx r3
+```
+
+修复后：
+
+```
+2e86: ldr  r2, [r3, #20]     ; core_view_bias
+2e8a: add  r3, r2            ; 0x1576eb7d + 0xa77000 = 0x161e5b7d ✓
+2e8c: blx r3
+```
+
+崩溃发生在我们接管菜单**之前**：`bb6ee43` 的指针闸门根本没放行任何树（否则就该有第 7 格），但 after_refresh 钩子对每个视图都跑，照样调到那个野地址。
+
+**顺带修掉：`root_is_tabbar()` 的野调用**
+
+`cbae09a` 的判据会拿任意一棵树的第 6 个孩子的 `vtable[32]` 去调固件函数，期望返回 `0x020cc117`。槽 32 只有在「页签」这个类上才是属性读取器，对别的类它是另一个签名的方法 → 野调用。
+
+改成**不调固件**的结构判据：页签栏 = 同一类的 6 个页签节点（节点指针不能比——固件每次开菜单都重建菜单树，孩子都是新对象；但页签的「类」不变，vtable 指针可比）。树的形状写进日志（`tv0..tv5` / `tabbar_root` / `tabbar_ok|no`），被拒绝的树可以认出来，不用猜。
+
+真机日志证实：页签栏 6 个孩子的 vtable 全是 `0x17ca3fd8`，`tabbar_ok 00000606`（same=6，child_count=6），根节点同类；`tab6_icon 020cc117` 正是当初想用野调用换来的那个值。
+
+**真机验收（修复档 fix2，core 15,936 B / `7c404317`）**：第 7 格 ★ Mods 出现、相机不重启、相册正常显示不卡。
+
+**机身日志**（status 模式 FileControl 直读，554 B）
+
+```
+core_init 00000004 / core_view_bias 00a77000 / tab_icon_hook 00000001
+tv0..tv5 17ca3fd8 / tabbar_root 17ca3fd8 / tabbar_ok 00000606
+tab6_prop2 00000000 / tab6_icon 020cc117 / tab6_icon_cur 020cc12f / tab6_icon_focus 020cc100
+mtl_ok 18727010 / mtl_serve 00000012 / mtl_serve 0000001a
+mtl_foreign 2639b008 x4 / mtl_foreign 04074008 x2
+```
+
+`mtl_foreign` = 外来容器被正确拒绝（原厂代码接管）→ 相册卡死的机制已消除。
+
+**教训**
+
+1. 位置无关镜像里**不能**直接用「参考基址 + 偏移」的常量，必须加运行时偏移（`VIEW()`）。
+2. 换 `core.bin` 必须冷启动（`core_init` 见已有 ctx 直接 `core_refuse`）；本轮两档二分各用一次冷启动。
+3. 崩溃现场会被重启吞掉（panic 随上一次启动的 dmesg 一起消失）→ 判据要「宁可拒绝，不要野调用」。
+4. `/tmp_bt` 的生命周期 = 一次开机；验证必须在同一次开机内完成，拔线/重启前先取日志。
+
 ## 5. 机身闪存变更台账（本轮唯一的两处写操作）
 
 | 路径 | 变更前 | 变更后 | 备注 |
