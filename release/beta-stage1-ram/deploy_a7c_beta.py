@@ -154,15 +154,15 @@ CHAIN_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/01_loader/a7c-v50-start.sh",
         camera_dest="/tmp_bt/a7c-v50-start.sh",
         mode="644",
-        expected_bytes=5135,
-        expected_sha256="09472a22b20253d1e654e0045ca86f9efd71868626f0570c45e7c0477ab09924",
+        expected_bytes=5129,
+        expected_sha256="5002d419d5ca5cbeb38e1209784cb8d304b4bd6a7ce71901e92605c5aaa8476b",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/autoexec.v50.sh",
         camera_dest="/tmp_bt/autoexec.v50.sh",
         mode="644",
         expected_bytes=962,
-        expected_sha256="bcc4c911a9c5bd5fa4ce90939e039844c79aa60e11818bd8417ef6ef31925df8",
+        expected_sha256="9a7683420db545d7526417d3ff8330ac70b717bfed0627c9e233cbc4d53b7bff",
     ),
 )
 
@@ -216,9 +216,16 @@ FLASH_AUTOEXEC_PATH = "/etc/autoexec.sh"
 FLASH_PRELOAD = "/etc/ld.so.preload"
 FLASH_PRELOAD_BACKUP = "/etc/ld.so.preload.orig"
 FLASH_HOOK_SO = "/etc/a6400-autoexec.so"
-FLASH_AUTOEXEC_V50_SHA256 = "bcc4c911a9c5bd5fa4ce90939e039844c79aa60e11818bd8417ef6ef31925df8"
+FLASH_AUTOEXEC_V50_SHA256 = "9a7683420db545d7526417d3ff8330ac70b717bfed0627c9e233cbc4d53b7bff"
+# Every boot entry this project has ever written to the camera. A mismatch
+# against this set means the camera carries an unknown entry and we refuse to
+# overwrite it.
+FLASH_AUTOEXEC_KNOWN_SHA256 = (
+    "ffb1fa65e7650432e2b27faa58a69bd53bb5a17375f9ffdc5c7d32a902504b2d",  # stock entry
+    "bcc4c911a9c5bd5fa4ce90939e039844c79aa60e11818bd8417ef6ef31925df8",  # V5.0 entry (rev 1)
+)
 FLASH_V50_TAR_SHA256 = "2f5dddefb9fb1d25350419b87e89dda3c7af77c91deac35224e26a6e431d17d1"
-FLASH_V50_START_SHA256 = "09472a22b20253d1e654e0045ca86f9efd71868626f0570c45e7c0477ab09924"
+FLASH_V50_START_SHA256 = "5002d419d5ca5cbeb38e1209784cb8d304b4bd6a7ce71901e92605c5aaa8476b"
 FLASH_AUTOEXEC_BACKUP = "/etc/autoexec.sh.orig"
 FLASH_V50_TAR = "/tmp/a7c-v50.tar"
 FLASH_V50_START = "/tmp/a7c-v50-start.sh"
@@ -886,20 +893,28 @@ def _install_v50_chain(camera, dev, chain_payloads) -> dict:
         print("[a7c-beta] Boot entry already points at the V5.0 chain; nothing to write.", flush=True)
         out["already_installed"] = True
         return out
-    if live_sha != FLASH_AUTOEXEC_LIVE_SHA256:
+    if live_sha not in FLASH_AUTOEXEC_KNOWN_SHA256:
         raise RuntimeError(
             "FIRMWARE LOCK MISMATCH (ABORTED): " + FLASH_AUTOEXEC_PATH + " on the camera is not "
-            f"the known ILCE-7C FW 2.00 boot entry (sha256={live_sha}). Refusing to write."
+            f"a known ILCE-7C FW 2.00 boot entry (sha256={live_sha}). Refusing to write."
         )
 
-    # Stage the rollback image of the current boot entry in RAM.
-    camera.writeFile("/tmp_bt/autoexec.orig", live)
-    rb_resp, rb = read_path_filecontrol(camera, "/tmp_bt/autoexec.orig")
-    if rb_resp not in (0, 1) or bytes(rb or b"") != live:
-        raise RuntimeError("Staging the boot entry rollback image failed")
+    # Keep the very first (stock) boot entry as the rollback image: never
+    # overwrite an existing backup with a later revision.
+    bak_resp, bak = _pull_camera_file(camera, FLASH_AUTOEXEC_BACKUP)
+    if bak:
+        bak_sha = _sha256_hex(bak)
+        print(f"[a7c-beta] existing {FLASH_AUTOEXEC_BACKUP}: {len(bak)} B sha256={bak_sha} (kept)", flush=True)
+        out["autoexec_backup"] = {"status": bak_resp, "bytes": len(bak), "sha256": bak_sha, "kept": True}
+    else:
+        camera.writeFile("/tmp_bt/autoexec.orig", live)
+        rb_resp, rb = read_path_filecontrol(camera, "/tmp_bt/autoexec.orig")
+        if rb_resp not in (0, 1) or bytes(rb or b"") != live:
+            raise RuntimeError("Staging the boot entry rollback image failed")
+        _flash_write(camera, FLASH_AUTOEXEC_BACKUP, live)
+        out["autoexec_backup"] = {"bytes": len(live), "sha256": _sha256_hex(live), "kept": False}
 
     steps = [
-        (FLASH_AUTOEXEC_BACKUP, live),
         (FLASH_V50_TAR, staged["payloads/01_loader/a7c-v50.tar"]),
         (FLASH_V50_START, staged["payloads/01_loader/a7c-v50-start.sh"]),
         (FLASH_AUTOEXEC_PATH, new_autoexec),

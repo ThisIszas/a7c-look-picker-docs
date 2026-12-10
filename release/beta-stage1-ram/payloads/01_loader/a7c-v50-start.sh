@@ -48,10 +48,10 @@ done
 hash_is "$SRC" "$TAR_SHA" || { echo "A7C_V50_BAD_BUNDLE"; exit 0; }
 "$BB" cat "$SRC" > "$COPY" || { echo "A7C_V50_COPY_FAIL"; exit 0; }
 hash_is "$COPY" "$TAR_SHA" || { echo "A7C_V50_COPY_HASH"; exit 0; }
-"$BB" mkdir "$STAGE" 2>/dev/null || { echo "A7C_V50_STAGE_DIR"; exit 0; }
+"$BB" mkdir -p "$STAGE" || { echo "A7C_V50_STAGE_DIR"; exit 0; }
 "$BB" tar -xf "$COPY" -C "$STAGE" || { echo "A7C_V50_EXTRACT"; exit 0; }
 
-"$BB" mkdir "$RAM/mlv2" "$RAM/mods" || { echo "A7C_V50_MKDIR"; exit 0; }
+"$BB" mkdir -p "$RAM/mlv2" "$RAM/mods" || { echo "A7C_V50_MKDIR"; exit 0; }
 
 install_artifact() {
     hash_is "$STAGE/$1" "$4" || { echo "A7C_V50_BAD_ARTIFACT $1"; exit 0; }
