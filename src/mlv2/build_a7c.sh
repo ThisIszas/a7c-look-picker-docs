@@ -73,6 +73,13 @@ if [[ -f "$LIBC_FW200" ]]; then
     "$STRIP" -s "$OUT/mlv2_guard_compact.elf"
 fi
 
+# 4b. Custom beep sound hook (compact dynamic, same libc recipe as the guard).
+#      Patches the live im.elf beep table so the camera loads our own PCM file.
+if [[ -f "$LIBC_FW200" ]]; then
+    "$CC" -O2 -Wall -Wextra -Werror "${abi[@]}"         -nostdlib -fno-stack-protector         -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -U_TIME_BITS -D_TIME_BITS=32         -U_FILE_OFFSET_BITS -D_FILE_OFFSET_BITS=32         "${target_defs[@]}"         -Wl,-e,_start,-z,defs,-z,max-page-size=4096,--dynamic-linker=/lib/ld-linux.so.3,--build-id=none,--hash-style=both         "$D/probe_start.S" "$D/a7c_soundhook.c"         "$LIBC_FW200" -lgcc         -o "$OUT/a7c_soundhook_compact.elf"
+    "$STRIP" -s "$OUT/a7c_soundhook_compact.elf"
+fi
+
 # 5. SMOD v2 test mods for Unicorn harness and live QEMU smoke testing.
 "$CC" "${common[@]}" -fpie -fvisibility=hidden -c "$D/test_mod.c" -o "$OUT/test_mod.o"
 "$LD" --build-id=none -T "$D/mod_v2.ld" "$OUT/test_mod.o" -o "$OUT/test_mod.elf"

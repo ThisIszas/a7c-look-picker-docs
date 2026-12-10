@@ -85,7 +85,7 @@ class PayloadSpec:
     expected_sha256: str
 
 
-# Locked Stage 1 Beta manifest (total = 152,240 B = 148.7 KiB)
+# Locked Stage 1 Beta manifest (total = 164,616 B = 160.8 KiB)
 BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
     PayloadSpec(
         rel_src="payloads/01_loader/mlv2_guard_compact.elf",
@@ -107,6 +107,13 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         mode="644",
         expected_bytes=15936,
         expected_sha256="7c4043176c0efac28b1a6820bf8ed3186f395f5e1cd1c183b1d7ebe808eb8c1d",
+    ),
+    PayloadSpec(
+        rel_src="payloads/01_loader/a7c_soundhook_compact.elf",
+        camera_dest="/tmp_bt/a7c_soundhook",
+        mode="700",
+        expected_bytes=9388,
+        expected_sha256="7a5eb46dff2a41ff93e2cc6a2470266dcb971111a20497fdf92f47ba894383fb",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/MenuTouchFull.mod",
@@ -971,6 +978,9 @@ def run_session(
     out_log: Path | None,
     pull_dir: Path,
     beep_list_path: str = "",
+    sound_bin_path: str = "",
+    beep_name: str = "",
+    sound_rel_path: str = "",
 ) -> int:
     payloads = load_and_verify_payloads()
     chain_payloads: list[tuple[PayloadSpec, bytes]] = []
@@ -1026,6 +1036,45 @@ def run_session(
                 # The status dump must not depend on the framed shell: a wedged shell
                 # is exactly the state we most need the logs from.
                 record["status"] = _collect_status(camera)
+                return
+
+            if mode == "install-sound-custom":
+                # Custom shutter sound: the PCM lives on the /tmp_bt tmpfs (no persistent
+                # eMMC write), the sound hook rewrites the live beep table of im.elf so the
+                # camera opens our file instead of the read-only /usr copy.
+                if not sound_bin_path:
+                    raise RuntimeError("--sound-bin <local file> is required for install-sound-custom")
+                src = Path(sound_bin_path)
+                if not src.is_file():
+                    raise RuntimeError(f"Sound binary not found: {src}")
+                data = src.read_bytes()
+                if len(data) > 1024 * 1024:
+                    raise RuntimeError("Sound binary is too large")
+                spec = next(s for s, _ in payloads if s.rel_src.endswith("a7c_soundhook_compact.elf"))
+                tool = next(d for s, d in payloads if s.rel_src.endswith("a7c_soundhook_compact.elf"))
+                pcm_dest = "/tmp_bt/a7c.bin"
+                record["sound_bin"] = upload_and_verify_ram_file(camera, pcm_dest, data)
+                record["soundhook"] = upload_and_verify_ram_file(camera, spec.camera_dest, tool)
+                chmod = exec_ram_shell(camera.dev, "chmod_soundhook", "busybox chmod 700 " + spec.camera_dest)
+                record["soundhook_chmod"] = chmod
+                if chmod.get("exit_code") != 0:
+                    raise RuntimeError("chmod on " + spec.camera_dest + " failed: " + str(chmod.get("output")))
+                scan = exec_ram_shell(camera.dev, "sound_scan", spec.camera_dest + " scan " + beep_name, timeout=120.0)
+                record["sound_scan"] = scan
+                print("[a7c-beta] sound scan:\n" + str(scan.get("output", "")).strip(), flush=True)
+                patch_cmd = (
+                    spec.camera_dest + " patch " + beep_name + " " + sound_rel_path + " " + pcm_dest
+                )
+                patched = exec_ram_shell(camera.dev, "sound_patch", patch_cmd, timeout=240.0)
+                record["sound_patch"] = patched
+                print("[a7c-beta] sound patch:\n" + str(patched.get("output", "")).strip(), flush=True)
+                if patched.get("exit_code") != 0:
+                    raise RuntimeError("sound hook patch failed: " + str(patched.get("output")))
+                print(
+                    "[a7c-beta] Custom shutter sound installed (" + str(len(data)) + " B PCM at "
+                    + pcm_dest + "). Unplug USB, take a photo and listen.",
+                    flush=True,
+                )
                 return
 
             if mode == "install-beep-list":
@@ -1256,6 +1305,7 @@ def main(argv: list[str] | None = None) -> int:
             "disable-boot-hook",
             "install-beep-list",
             "remove-beep-list",
+            "install-sound-custom",
         ),
         default="verify-local",
         help=(
@@ -1264,7 +1314,8 @@ def main(argv: list[str] | None = None) -> int:
             "inspect-bootchain (read-only pull of the persistent boot chain), "
             "install-v50-chain / enable-boot-hook / disable-boot-hook "
             "(PERSISTENT eMMC write, see DEPLOY_FOR_AGENT.md), "
-            "install-beep-list / remove-beep-list (experimental custom beep list)"
+            "install-beep-list / remove-beep-list (experimental custom beep list), "
+            "install-sound-custom (custom shutter sound, RAM only)"
         ),
     )
     ap.add_argument(
@@ -1278,6 +1329,21 @@ def main(argv: list[str] | None = None) -> int:
         "--beep-list",
         default="",
         help="Local beeplist.txt to upload with --mode install-beep-list",
+    )
+    ap.add_argument(
+        "--sound-bin",
+        default="",
+        help="Local 8-bit PCM beep file to install with --mode install-sound-custom",
+    )
+    ap.add_argument(
+        "--beep-name",
+        default="Dslr_Emnt_Shutter_Sha.bin",
+        help="Beep table row to rewrite (default: the shutter sound)",
+    )
+    ap.add_argument(
+        "--sound-rel-path",
+        default="../../../tmp_bt/a7c.bin",
+        help="Relative path written into the beep table (relative to /usr/share/avsystemsound/)",
     )
     ap.add_argument(
         "--pull-dir",
@@ -1294,7 +1360,16 @@ def main(argv: list[str] | None = None) -> int:
             else (BASE_DIR / "beta_logs" / f"a7c-beta-{args.mode}-{time.strftime('%Y%m%d-%H%M%S')}.json")
         )
     pull_dir = Path(args.pull_dir) if args.pull_dir else (BASE_DIR / "bootchain_dumps")
-    return run_session(args.mode, args.usb_backend, log_path, pull_dir, args.beep_list)
+    return run_session(
+        args.mode,
+        args.usb_backend,
+        log_path,
+        pull_dir,
+        args.beep_list,
+        args.sound_bin,
+        args.beep_name,
+        args.sound_rel_path,
+    )
 
 
 if __name__ == "__main__":
