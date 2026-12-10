@@ -7,6 +7,7 @@
  *   zvc_ctl apply <slot> [hex]  Call FD_APPLY (0x7E5D) with packed word in r1, slot in r2
  *   zvc_ctl sel <slot>          Call FD_SEL (0x7E57) with slot in r2
  *   zvc_ctl stat                Call FD_STAT (0x7E59) (prints status to kernel log)
+ *   zvc_ctl put <src> <dst>    Copy a file (writes <dst>.tmp first, then renames)
  */
 #include <stdint.h>
 #include "zvc_looks_data.h"
@@ -86,13 +87,75 @@ static int parse_u32(const char *s, uint32_t *out) {
     return 0;
 }
 
+/* ---- file copy helper -------------------------------------------------
+ * Used to refresh a camera-side file (the boot-chain script) from a copy
+ * that lives in /tmp_bt. The data is written to <dst>.tmp first and only
+ * renamed over <dst> after the whole file is on disk, so a power cut cannot
+ * leave a half written script behind. */
+#define SYS_OPEN    5
+#define SYS_CLOSE   6
+#define SYS_RENAME  38
+#define ZVC_O_WRONLY 1
+#define ZVC_O_CREAT  0100
+#define ZVC_O_TRUNC  01000
+
+static int zvc_put(const char *src, const char *dst) {
+    static uint8_t buf[4096];
+    char tmp[256];
+    int n = 0;
+    while (dst[n] && n < 200) { n++; }
+    if (n <= 0 || n > 200) return -1;
+    for (int i = 0; i < 4; i++) tmp[n + i] = ".tmp"[i];
+    tmp[n + 4] = 0;
+
+    long sfd = sc3(SYS_OPEN, (long)src, 0, 0);              /* O_RDONLY */
+    if (sfd < 0) { write_str(2, "ZVC_PUT_OPEN_SRC failed\n"); return -1; }
+    long dfd = sc3(SYS_OPEN, (long)tmp, ZVC_O_WRONLY | ZVC_O_CREAT | ZVC_O_TRUNC, 0644);
+    if (dfd < 0) { (void)sc3(SYS_CLOSE, sfd, 0, 0); write_str(2, "ZVC_PUT_OPEN_DST failed\n"); return -2; }
+
+    long total = 0;
+    for (;;) {
+        long got = sc3(3, sfd, (long)buf, (long)sizeof(buf));
+        if (got < 0) {
+            (void)sc3(SYS_CLOSE, dfd, 0, 0);
+            (void)sc3(SYS_CLOSE, sfd, 0, 0);
+            write_str(2, "ZVC_PUT_READ failed\n");
+            return -3;
+        }
+        if (got == 0) break;
+        long done = 0;
+        while (done < got) {
+            long put = sc3(4, dfd, (long)(buf + done), got - done);
+            if (put <= 0) {
+                (void)sc3(SYS_CLOSE, dfd, 0, 0);
+                (void)sc3(SYS_CLOSE, sfd, 0, 0);
+                write_str(2, "ZVC_PUT_WRITE failed\n");
+                return -4;
+            }
+            done += put;
+        }
+        total += got;
+        if (total > (1 << 20)) break;
+    }
+    (void)sc3(SYS_CLOSE, dfd, 0, 0);
+    (void)sc3(SYS_CLOSE, sfd, 0, 0);
+    if (sc3(SYS_RENAME, (long)tmp, (long)dst, 0) < 0) {
+        write_str(2, "ZVC_PUT_RENAME failed\n");
+        return -5;
+    }
+    write_str(1, "ZVC_PUT_OK bytes=");
+    write_i32(1, (int32_t)total);
+    write_str(1, "\n");
+    return 0;
+}
+
 static int zvc_call(uint32_t cmd, uint32_t r1_val, uint32_t r2_val) {
     return (int)sc3(4, (long)cmd, (long)r1_val, (long)r2_val);
 }
 
 int zvc_main(int argc, char **argv) {
     if (argc < 2) {
-        write_str(2, "usage: zvc_ctl load|apply <slot> [packed]|sel <slot>|stat\n");
+        write_str(2, "usage: zvc_ctl load|apply <slot> [packed]|sel <slot>|stat|put <src> <dst>\n");
         return 2;
     }
     const char *cmd = argv[1];
@@ -154,6 +217,10 @@ int zvc_main(int argc, char **argv) {
         write_i32(1, rc);
         write_str(1, "\n");
         return rc == 0 ? 0 : 1;
+    }
+    if (streq(cmd, "put")) {
+        if (argc < 4) { write_str(2, "usage: zvc_ctl put <src> <dst>\n"); return 2; }
+        return zvc_put(argv[2], argv[3]) == 0 ? 0 : 1;
     }
     if (streq(cmd, "stat")) {
         int rc = zvc_call(ZVC_FD_STAT, 0u, 0u);

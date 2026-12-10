@@ -1,0 +1,30 @@
+#!/bin/sh
+set -uf
+BB=/bin/busybox
+echo "hit $$ uptime=$("$BB" cat /proc/uptime)" >> /tmp/zvc-hit.log 2>&1
+check() { test -f "$1" && test ! -L "$1" || return 1; h=$("$BB" sha256sum "$1") || return 1; test "${h%% *}" = "$2"; }
+BASE=/tmp/autoexec.sh.pre-v41-test
+check "$BASE" ecd28ecd0d39f611fc39d5681d8b3e61613363e36cb09ede142ec6ebc9b3555d || exit 1
+if check /tmp/a7c-v41-test.armed 8abe9053f88f110e02ce8cf46f0b9286532c65fdd308c256941b50eaa4f2d5ca && test ! -e /tmp/a7c-v41-test.used && test ! -L /tmp/a7c-v41-test.used; then
+    if "$BB" mv /tmp/a7c-v41-test.armed /tmp/a7c-v41-test.used; then
+        "$BB" sync
+        if check /tmp/a7c-v41-test.tar 9265133b12c07ed3a44dff35b3ff5513cb15440c613af3b94744db6f59bb32f6 && check /tmp/a7c-v41-test-start.sh ec4db451eba3cbbcf01ca93349c0442b10fbfada1938e7f1a3476943b92bafc1; then
+            exec /bin/sh /tmp/a7c-v41-test-start.sh
+        fi
+    fi
+fi
+i=0
+while test $i -lt 40; do
+    test -f /setting/zvc/ui-patch-early.sh && break
+    "$BB" sleep 0.5
+    i=$((i+1))
+done
+{
+    echo "mounted_after=$i uptime=$("$BB" cat /proc/uptime)"
+    "$BB" mount | "$BB" grep setting
+    "$BB" ls -l /setting/zvc/ 2>&1 | "$BB" grep -E "patch|probe|stub|orig|TRIES"
+} >> /setting/zvc/bootmark.log 2>&1
+"$BB" sh /setting/zvc/ui-patch-early.sh >> /setting/zvc/bootmark.log 2>&1
+echo "patcher_rc=$? uptime=$("$BB" cat /proc/uptime)" >> /setting/zvc/bootmark.log 2>&1
+sh /setting/zvc/zvc-boot.sh
+exec /bin/sh "$BASE"

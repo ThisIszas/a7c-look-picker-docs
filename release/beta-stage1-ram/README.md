@@ -11,7 +11,7 @@
 - `deploy_a7c_beta.py` — 独立纯 RAM 部署器（仅写 `/tmp_bt` 内存盘，含双遍 FW `2.00` 版本锁与逐字节读回校验）
 - `a7c_pack_lut_bundle.py` — 零额外依赖 `.cube` 3D LUT 转包与拼包工具（支持将开源 `.cube` 转为 SD 卡 `/ZVC/*.bin` 滤镜合集包）
 - `requirements.txt` — 仅 3 个 Python 依赖（`pyusb`、`libusb-package`、`pycryptodomex`）
-- `MANIFEST.sha256` — 7 份相机端产物的精确 SHA-256 清单（总计 `152,240 B ≈ 148.7 KiB`）
+- `MANIFEST.sha256` — 相机端产物的精确 SHA-256 清单（基础载荷 7 份 `154,652 B ≈ 151.0 KiB` + 持久开机链 3 份 `169,937 B`）
 - `LICENSE` / `NOTICE` / `THIRD_PARTY_NOTICES.md` — **PolyForm Noncommercial 1.0.0** 授权、严禁商用与防抄袭强制署名声明及上游开源致谢
 - `payloads/` — 分类后的相机端产物：
   - `01_loader/`：`mlv2_guard_compact.elf`、`core.bin`、`mlv2.req`（SMOD v2 加载底座）
