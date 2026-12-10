@@ -1158,22 +1158,30 @@ __attribute__((section(".text.zdata"), used)) static volatile uint32_t root_shap
  */
 static int root_is_tabbar(Node *root) {
     if (!root || !root->children) return 0;
-    Node *tab = (Node *)root->children[5];
-    if (!tab || !tab->vtable) return 0;
-    uint32_t vt = (uint32_t)tab->vtable;
-    if (vt < 0x04000000u || vt >= 0x20000000u) return 0;
+    Node *ch[6];
+    uint32_t vt = 0u;
     uint32_t same = 0u;
     for (uint32_t i = 0; i < 6u; i++) {
-        Node *ch = (Node *)root->children[i];
-        if (!ch || !ch->vtable) return 0;
-        if ((uint32_t)ch->vtable == vt) same++;
+        ch[i] = (Node *)root->children[i];
+        if (!ch[i] || !ch[i]->vtable) return 0;
+        uint32_t v = (uint32_t)ch[i]->vtable;
+        if (v < 0x04000000u || v >= 0x20000000u) return 0;
+        if (i == 0u) vt = v;
+        if (v == vt) same++;
     }
     int ok = (same == 6u);
-    if (root_shape_notes < 8u) {
+    /* The shape of the tree is a measurement, not a guess: log the class of
+     * every child, so a tree that is refused can be recognised afterwards. */
+    if (root_shape_notes < 4u) {
         root_shape_notes++;
-        ml_log(ok ? "tabbar_ok" : "tabbar_no", vt);
-        ml_log("tabbar_shape", same | (ok ? 0x100u : 0u) |
-               ((uint32_t)root->child_count << 8));
+        ml_log("tv0", (uint32_t)ch[0]->vtable);
+        ml_log("tv1", (uint32_t)ch[1]->vtable);
+        ml_log("tv2", (uint32_t)ch[2]->vtable);
+        ml_log("tv3", (uint32_t)ch[3]->vtable);
+        ml_log("tv4", (uint32_t)ch[4]->vtable);
+        ml_log("tv5", (uint32_t)ch[5]->vtable);
+        ml_log("tabbar_root", (uint32_t)root->vtable);
+        ml_log(ok ? "tabbar_ok" : "tabbar_no", same | ((uint32_t)root->child_count << 8));
     }
     return ok;
 }
@@ -1424,7 +1432,13 @@ static void core_after_refresh(uint32_t menu) {
      * another tree is another view and must stay untouched. */
     if (c->orig_root && *(volatile uint32_t *)(menu + 0x186acu) != (uint32_t)c->orig_root) return;
     int off = sd_disabled(c);
-    if (!off) ((void (*)(void *, int))MLV2_SET_MODE)((void *)(menu + 0x97cu), 3);   /* as in v1 */
+    /* The core is a position independent image: MLV2_SET_MODE is the REFERENCE
+     * address (MLV2_REF_VIEW_BASE + offset) and the firmware lives at the mapped
+     * base, so the runtime bias has to be added. The shim carried this call
+     * before, and the shim is the build that gets relocated - moving the call
+     * into the core without VIEW() pointed it at a hole in RAM, and the camera
+     * died on every menu refresh (2026-12-10). */
+    if (!off) ((void (*)(void *, int))VIEW(MLV2_SET_MODE))((void *)(menu + 0x97cu), 3);
     if (off) return;
     process_reload(c);   /* in place: a new file name waits for the next root setup */
     c->last_menu = menu;
