@@ -413,6 +413,70 @@ mtl_foreign 2639b008 x4 / mtl_foreign 04074008 x2
 3. 崩溃现场会被重启吞掉（panic 随上一次启动的 dmesg 一起消失）→ 判据要「宁可拒绝，不要野调用」。
 4. `/tmp_bt` 的生命周期 = 一次开机；验证必须在同一次开机内完成，拔线/重启前先取日志。
 
+## 4.11 V5.0 第②项真机验收（包分类 / 按 id 记忆 / SD 热导入）
+
+### 4.11.1 顺带修掉一个真缺陷：lp_state 未对齐
+
+本轮给 `struct lp_state` 加了 `look_cat[19]`（19 字节）。因为它是奇数字节，
+后面所有成员被整体推成**奇地址偏移**：
+
+| 成员 | 修复前偏移 | 修复后 |
+| --- | --- | --- |
+| `panels` | 0x1AB7 | 0x1AF0 |
+| `ticker_buf` | 0x4EB7 | 0x4EF0 |
+| `labels` | 0x50B7 | 0x50F0 |
+| `texts` | 0x94B7 | 0x94F0 |
+
+这几个缓冲区要交给固件 widget 构造函数去写 32 位字，未对齐访问在 Cortex-A5 上
+有数据异常风险。修复：`look_cat` 改成 `uint32_t[]`，结构加
+`__attribute__((aligned(4)))`，再加 4 条 `_Static_assert` 把对齐钉死。
+
+离线关口 `tests/test_look_picker_a7c.py` 原本 1 failure + 7 errors，其中
+`Widget vtable override not found in __smod_bss` 只是错位的副作用：测试按
+4 字节步进扫 bss 找指向自身的指针，而 `ticker_buf[0]` 落在奇地址 0x4EB7 上，
+扫不到。修复后 **7/7 全绿**。
+
+其它两处环境性失败一并修掉：`lp.dis` 与 `verify_elf_abi.py` 的输出按 UTF-8
+解码（Windows 默认 GBK 会炸）；SD 夹具改用仓内 `tests/fixtures/default-18.bin`
+（附出处与 CC BY 4.0 授权说明），不再依赖 `refs/` 下已被清掉的第三方 clone。
+
+### 4.11.2 部署
+
+`deploy_a7c_beta.py --mode check-only` 与 `--mode deploy` 均 PASS：
+7 个载荷全部上传并回读校验，`LookPicker.mod` 63,132 → **64,276 B**
+（`d66a4461a039067e81ba195f0f1e853b1decb3916311e0cfd5a39538ec432f2e`），
+`verify-local` PASS（7 payloads / 153,664 B），ABI 门禁 `e_flags=0x5000200`。
+
+`zvc_ctl load` 这次返回 `FD_CATALOG begin rc=-16 (EBUSY)`：插卡开机时开机链
+已经提交过一次 LUT 目录，而内核目录**每次开机只能提交一次**。这属于正常态，
+部署脚本已改成：`begin rc=-16` 且 `FD_STAT rc=0` 时**降级为警告继续**，
+其余失败仍然中止。
+
+### 4.11.3 机身日志证据（status 模式 FileControl 直读 `/tmp_bt/mods/look_picker.log`）
+
+```
+lp_on 00000001                       ← OFF→ON 重载了新 .mod
+sd_scan e4000007                     ← 0xE4000000 | pack_count = 7 个 SD 包
+pack_ok 000cfec8                     ← 导入 12 档包（cnt=0x000c, fcrc=0xfec8）
+pack_ok 000e6c02                     ← 导入 14 档包（cnt=0x000e, fcrc=0x6c02）
+pack_builtin 00000012                ← 恢复内置 18 档
+lp_reopen 000a0101                   ← 重开面板，强度 10 / 槽位 1
+apply_slot xxxxxx0a00                ← 全部 apply rc=0
+```
+
+同时 `zvc_ctl stat` 给出 `generation=141 sel=7 catalog=14`：**目录被热替换成
+14 档**，说明 `lp_hot_swap_catalog`（FD_LOAD + commit，**没有 begin**）这条路
+**不受「每次开机只能提交一次」的限制**——之前担心 sealed 会挡住热导入，
+实测不成立。
+
+### 4.11.4 结论
+
+* 包分类、按 look id 的参数记忆、SD 卡热导入在真机跑通。
+* 整机无重启：uptime 2,603 s → 3,567 s 单调，`im.elf` PID 恒为 162，
+  `dmesg` 里 panic / watchdog / reboot / restart / reset 全空。
+* **教训**：结构体里加一个奇数长度成员，等于把后面所有固件可见的缓冲区
+  搞成未对齐。以后加字段先算偏移，并用 `_Static_assert` 锁住。
+
 ## 5. 机身闪存变更台账（本轮唯一的两处写操作）
 
 | 路径 | 变更前 | 变更后 | 备注 |
