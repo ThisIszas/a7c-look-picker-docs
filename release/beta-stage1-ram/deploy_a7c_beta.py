@@ -466,11 +466,27 @@ def _collect_status(camera) -> dict:
         out["etc_ls"] = exec_readonly_shell(camera.dev, "etc_ls", "ls -la /etc 2>&1")
         out["snd_dir"] = exec_readonly_shell(camera.dev, "snd_dir", "ls -la /usr/share/avsystemsound 2>&1")
         out["snd_beeplist"] = exec_readonly_shell(camera.dev, "snd_beeplist", "busybox cat /usr/share/avsystemsound/beeplist.txt 2>&1")
+        out["mnt_ls"] = exec_readonly_shell(camera.dev, "mnt_ls", "ls -la /mnt /mnt/* 2>&1")
+        out["snd_b64_sha"] = exec_readonly_shell(
+            camera.dev, "snd_b64_sha",
+            "busybox base64 /usr/share/avsystemsound/Dslr_Emnt_Shutter_Sha.bin 2>&1",
+        )
+        out["snd_b64_ka"] = exec_readonly_shell(
+            camera.dev, "snd_b64_ka",
+            "busybox base64 /usr/share/avsystemsound/Dslr_Emnt_Shutter_Ka.bin 2>&1",
+        )
+        out["snd_b64_sha3"] = exec_readonly_shell(
+            camera.dev, "snd_b64_sha3",
+            "busybox base64 /usr/share/avsystemsound/Dslr_Emnt_Shutter_Sha3.bin 2>&1",
+        )
+        out["tmp_beeplist"] = exec_readonly_shell(camera.dev, "tmp_beeplist", "ls -la /tmp/beeplist.txt /mnt/beeplist.txt 2>&1")
         for tag, path in (
             ("etc_autoexec_sh", "/etc/autoexec.sh"),
             ("zvc_boot_log", "/setting/zvc/zvc-boot.log"),
             ("bootmark_log", "/setting/zvc/bootmark.log"),
             ("zvc_boot_sh", "/setting/zvc/zvc-boot.sh"),
+            ("snd_sha", "/usr/share/avsystemsound/Dslr_Emnt_Shutter_Sha.bin"),
+            ("snd_ka", "/usr/share/avsystemsound/Dslr_Emnt_Shutter_Ka.bin"),
         ):
             out[tag] = _read_camera_file(camera, path)
             print("[a7c-beta] %s (%s, %d B):" % (tag, path, out[tag].get("bytes", 0)), flush=True)
