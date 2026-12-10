@@ -18,6 +18,7 @@
  */
 #include <stdint.h>
 #include "zvc_looks_data.h"
+#include <stddef.h>
 #include "zvc_sd.h"
 
 #define LP_MAGIC 0x4c504b32u /* "LPK2" */
@@ -228,7 +229,7 @@ struct lp_id_mem {
     struct lp_slot_adj adj;
 };
 
-struct lp_state {
+struct __attribute__((aligned(4))) lp_state {
     uint32_t status_magic;   /* 0x46534c31u ("FSL1"): mlv2 Mods menu live status label */
     char     status_text[16]; /* e.g. "关闭", "鲜艳 Vel 90%*" (NUL-terminated, <= 15 bytes) */
     uint32_t magic;
@@ -295,7 +296,7 @@ struct lp_state {
     uint8_t  pkt_buf[ZVC_PKT_BYTES];
     char     look_names[LP_TOTAL_ITEMS][32];
     char     look_ids[LP_TOTAL_ITEMS][24];   /* memory key per slot */
-    uint8_t  look_cat[LP_TOTAL_ITEMS];       /* brand per slot (CAT_*) */
+    uint32_t look_cat[LP_TOTAL_ITEMS];       /* brand per slot (CAT_*) */
     char     pack_banner[36];
     uint8_t  panels[LP_NUM_PANELS][LP_PANEL_BYTES];
     uint8_t  ticker_buf[LP_PANEL_BYTES];
@@ -303,7 +304,15 @@ struct lp_state {
     char     texts[LP_NUM_LABELS][48];
 };
 
+/* The widget buffers below are handed to firmware constructors that write
+ * 32-bit words. An odd offset here would make every one of them unaligned,
+ * so the layout must keep these members 4-byte aligned. */
 _Static_assert(sizeof(struct lp_state) <= 49152u, "lp_state fits --bss 49152");
+_Static_assert(offsetof(struct lp_state, panels) % 4u == 0u, "panels aligned");
+_Static_assert(offsetof(struct lp_state, ticker_buf) % 4u == 0u, "ticker_buf aligned");
+_Static_assert(offsetof(struct lp_state, labels) % 4u == 0u, "labels aligned");
+_Static_assert(offsetof(struct lp_state, texts) % 4u == 0u, "texts aligned");
+_Static_assert(sizeof(struct lp_state) % 4u == 0u, "lp_state size aligned");
 
 /* Built-in localized display names (0 = Stock, 1..8 Sony kept as ST/PT/..., 9..18 Fuji/Ricoh CN). */
 static const char lp_builtin_names[LP_TOTAL_ITEMS][24] = {

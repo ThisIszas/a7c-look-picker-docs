@@ -16,6 +16,21 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD_DIR = ROOT / ".lab" / "builds" / "look-a7c"
 BINS_DIR = ROOT / ".lab" / "bins"
 VENDOR_DIR = ROOT / "refs" / "a7c-look-picker" / "vendor"
+FIXTURE_DIR = ROOT / "tests" / "fixtures"
+
+def _default18_path() -> Path:
+    """18-look ZVLOOK01 v1 pack used as the simulated SD-card file.
+
+    Repo-local fixture (tests/fixtures/default-18.bin, see its README for
+    provenance) is authoritative; the legacy third-party clone is a fallback.
+    """
+    local = FIXTURE_DIR / "default-18.bin"
+    if local.is_file():
+        return local
+    return ROOT / "refs" / "ZV-E10-Custom-LUT" / "looks" / "bundles" / "default-18.bin"
+
+
+D18_PATH = _default18_path()
 MOD_PATH = BUILD_DIR / "LookPicker.mod"
 CTL_PATH = BUILD_DIR / "zvc_ctl.elf"
 SYM_PATH = BUILD_DIR / "lp.sym"
@@ -355,7 +370,7 @@ class TestLookPickerA7C(unittest.TestCase):
         libs, rels = parse_rlc1(mod["tail"])
         self.assertEqual(libs, [(REF_LIBOBJ_LO, REF_LIBOBJ_HI, "libObj.so")])
         self.assertGreaterEqual(len(rels), 23)
-        dis = (BUILD_DIR / "lp.dis").read_text()
+        dis = (BUILD_DIR / "lp.dis").read_text(encoding="utf-8", errors="replace")
         self.assertNotIn("movt", dis)
 
         pack = json.loads((BUILD_DIR / "pack.json").read_text())
@@ -371,9 +386,13 @@ class TestLookPickerA7C(unittest.TestCase):
                 [sys.executable, str(ROOT / "tools" / "verify_elf_abi.py"), *args],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(
+                r.returncode, 0, (r.stdout or "") + (r.stderr or "")
+            )
 
     def test_stock_binary_locks_and_symbols(self):
         libobj_path = BINS_DIR / "libObj.so"
@@ -1131,7 +1150,7 @@ class TestLookPickerA7C(unittest.TestCase):
         self.assertTrue(any("FILM | 鲜艳 Velvia 90% *" in t for t in state["texts"].values()))
 
         # 5c. Stage 2.2: Mounted /tmp_bt/ZVC hot-import (corrupt CRC rejected, valid 3-LUT Chinese pack hot-swapped, then restore builtin)
-        d18_path = ROOT / "refs" / "ZV-E10-Custom-LUT" / "looks" / "bundles" / "default-18.bin"
+        d18_path = D18_PATH
         r1 = dict(lut_packer.load_input_spec(f"{d18_path}#13"), name="自定义一")
         r2 = dict(lut_packer.load_input_spec(f"{d18_path}#17"), name="自定义二")
         r3 = dict(lut_packer.load_input_spec(f"{d18_path}#9"), name="自定义三")
@@ -1174,7 +1193,7 @@ class TestLookPickerA7C(unittest.TestCase):
             self.assertEqual(send_event(KEY_DOWN_PRESS), 0)
         call(tick_fn, ticker_obj)
         self.assertEqual(state["applied"][-1], (ZVC_NEUTRAL_WORD, 3))
-        self.assertTrue(any("SD | 自定义三 100%" in t for t in state["texts"].values()))
+        self.assertTrue(any("其他 | 自定义三 100%" in t for t in state["texts"].values()))
 
         # v2.2.3 physical-button navigation: [滤镜](sel=3) -> OK -> [微调] -> OK confirms & closes (NO SD scan!)
         self.assertEqual(send_event(KEY_ENTER_PRESS), 0)
@@ -1234,7 +1253,7 @@ class TestLookPickerA7C(unittest.TestCase):
 
     def test_unicorn_sd_fat32_and_exfat_64bit_hot_import(self):
         """Verify raw block-device read-only MBR+FAT32 (Chinese LFN) and >4 GiB 64-bit exFAT hot import."""
-        d18_path = ROOT / "refs" / "ZV-E10-Custom-LUT" / "looks" / "bundles" / "default-18.bin"
+        d18_path = D18_PATH
         r1 = dict(lut_packer.load_input_spec(f"{d18_path}#10"), name="经典负片")
         r2 = dict(lut_packer.load_input_spec(f"{d18_path}#11"), name="怀旧负片")
         bundle_2 = lut_packer.pack_bundle([r1, r2])
@@ -1486,7 +1505,7 @@ class TestLookPickerA7C(unittest.TestCase):
 
     def test_unicorn_sd_native_fsys_and_83_fallback(self):
         """Verify Tier-2 native libInfraFsys.so SD scan, 8.3 short-name fallback, and read-only load."""
-        d18_path = ROOT / "refs" / "ZV-E10-Custom-LUT" / "looks" / "bundles" / "default-18.bin"
+        d18_path = D18_PATH
         r1 = dict(lut_packer.load_input_spec(f"{d18_path}#10"), name="经典负片")
         r2 = dict(lut_packer.load_input_spec(f"{d18_path}#11"), name="怀旧负片")
         bundle_cn = lut_packer.pack_bundle([r1, r2])

@@ -119,8 +119,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/02_mods/LookPicker.mod",
         camera_dest="/tmp_bt/mods/LookPicker.mod",
         mode="644",
-        expected_bytes=63132,
-        expected_sha256="f0d4a4c9cc0a6c8ea0de0522aad7b4514eb48e107815e944693779ca5a090817",
+        expected_bytes=64276,
+        expected_sha256="d66a4461a039067e81ba195f0f1e853b1decb3916311e0cfd5a39538ec432f2e",
     ),
     PayloadSpec(
         rel_src="payloads/03_lut_kernel/zvc_fl4.ko",
@@ -451,6 +451,12 @@ def _collect_status(camera) -> dict:
         out["bt_proc"] = exec_readonly_shell(camera.dev, "bt_proc", "ls -l /proc/*/exe 2>/dev/null | grep -i bt")
         out["proc_dirs"] = exec_readonly_shell(camera.dev, "proc_dirs", "ls -ld /proc/[0-9]* 2>/dev/null")
         out["dmesg_reboot"] = exec_readonly_shell(camera.dev, "dmesg_reboot", "dmesg 2>/dev/null | grep -i -E \"panic|watchdog|reboot|restart|reset\"")
+        out["dmesg_zvc"] = exec_readonly_shell(camera.dev, "dmesg_zvc", "dmesg 2>/dev/null | grep -i zvc | grep -v fops_se_ioctl")
+        out["mmc_mounted"] = exec_readonly_shell(camera.dev, "mmc_mounted", "cat /proc/mounts | grep -i -E \"mmc|mmca|sd\"")
+        out["boot_payload"] = exec_readonly_shell(camera.dev, "boot_payload", "ls -la /usr/bin /usr/sbin /usr/share /usr/local 2>&1 | grep -i -E \"mlv2|zvc|boot|a7c|autoexec\"")
+        out["etc_ml"] = exec_readonly_shell(camera.dev, "etc_ml", "ls -la /etc 2>&1 | grep -i -E \"mlv2|core|guard|zvc|boot\"")
+        out["all_mounts"] = exec_readonly_shell(camera.dev, "all_mounts", "cat /proc/mounts")
+        out["flash_tmp_full"] = exec_readonly_shell(camera.dev, "flash_tmp_full", "ls -la /tmp")
         out["tmp_root"] = exec_readonly_shell(camera.dev, "tmp_root", "ls -la /tmp 2>&1")
         out["tmp_logs"] = exec_readonly_shell(camera.dev, "tmp_logs", "ls -la /tmp/*.log /tmp/*panic* /tmp/*crash* /tmp/*msg* /tmp/*dump* /var/log /var/log/* 2>&1")
         out["proc_stat"] = exec_readonly_shell(camera.dev, "proc_stat", "cat /proc/stat 2>&1")
@@ -604,12 +610,29 @@ def run_session(mode: str, usb_backend: str, out_log: Path | None) -> int:
             zvc_load = exec_ram_shell(
                 camera.dev,
                 "zvc_load",
-                "/tmp_bt/zvc_ctl load && /tmp_bt/zvc_ctl stat && dmesg | grep zvc_fl4 || true",
+                "/tmp_bt/zvc_ctl load; echo LOAD_RC=$?; /tmp_bt/zvc_ctl stat; "
+                "dmesg | grep zvc_fl4 || true",
             )
             record["zvc_load"] = zvc_load
-            if "ZVC_LOAD_OK count=18 apply0_rc=0" not in zvc_load["output"]:
+            if "ZVC_LOAD_OK count=18 apply0_rc=0" in zvc_load["output"]:
+                print("[a7c-beta] zvc_ctl loaded 18-slot LUT catalog (currently Stock slot 0)", flush=True)
+            elif (
+                "begin failed rc=-16" in zvc_load["output"]
+                and "ZVC_STAT rc=0" in zvc_load["output"]
+            ):
+                # The kernel catalog can only be committed once per boot. With an SD
+                # card plugged in, the boot chain already submitted the LUT directory,
+                # so the FD_CATALOG begin stage answers EBUSY (-16) while the catalog
+                # is live (FD_STAT rc=0). That is a warning, not a deploy failure.
+                print(
+                    "[a7c-beta] WARNING: LUT catalog already committed this boot "
+                    "(FD_CATALOG begin rc=-16 EBUSY, FD_STAT rc=0); the boot chain owns "
+                    "the catalog. Continuing with hook install.",
+                    flush=True,
+                )
+                record["zvc_load"]["ebusy_catalog_already_committed"] = True
+            else:
                 raise RuntimeError(f"zvc_ctl load failed: {zvc_load}")
-            print("[a7c-beta] zvc_ctl loaded 18-slot LUT catalog (currently Stock slot 0)", flush=True)
 
             chk = exec_ram_shell(camera.dev, "guard_check", "/tmp_bt/mlv2_guard check /tmp_bt/mlv2.req")
             record["guard_check"] = chk
