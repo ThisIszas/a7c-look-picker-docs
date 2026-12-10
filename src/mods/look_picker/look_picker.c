@@ -30,6 +30,23 @@
 #define LP_PANEL_BYTES 0x200u
 #define LP_LABEL_BYTES 0x400u
 
+/* Look categories. The built-in 18 keep their ZV / FILM / GR tags; an imported
+ * pack is classified by the brand prefix of its look id (the ZVLOOK01 record
+ * id), so a pack of Fuji looks reads as 富士 whatever the file is called. */
+enum {
+    CAT_SONY = 0,
+    CAT_FUJI = 1,
+    CAT_KODAK = 2,
+    CAT_LEICA = 3,
+    CAT_RICOH = 4,
+    CAT_CINE = 5,
+    CAT_OTHER = 6,
+    CAT_COUNT = 7
+};
+
+#define LP_FAM_BUILTIN 3   /* tags 0..2 are the built-in families */
+#define LP_ID_MEM      24  /* look ids whose tune is remembered across packs */
+
 /* Verified Sony ILCE-7C FW 2.00 EventManager::push key IDs (qemu-a7c + viewUnified2.so). */
 #define KEY_ENTER_PRESS 0x15010042u
 #define KEY_ENTER_REL   0x15010041u
@@ -205,6 +222,12 @@ struct lp_slot_adj {
     uint8_t pad[2];
 };
 
+/* The tune of a look follows the look, not the slot: the key is the look id. */
+struct lp_id_mem {
+    char     key[24];
+    struct lp_slot_adj adj;
+};
+
 struct lp_state {
     uint32_t status_magic;   /* 0x46534c31u ("FSL1"): mlv2 Mods menu live status label */
     char     status_text[16]; /* e.g. "关闭", "鲜艳 Vel 90%*" (NUL-terminated, <= 15 bytes) */
@@ -266,9 +289,13 @@ struct lp_state {
     uintptr_t orig_ticker_vptr;
     uintptr_t vtable[42];
     struct lp_slot_adj slot_adj[LP_TOTAL_ITEMS];
+    struct lp_id_mem id_mem[LP_ID_MEM];
+    uint32_t id_mem_n;
     struct zvc_sd_ctx sd;
     uint8_t  pkt_buf[ZVC_PKT_BYTES];
     char     look_names[LP_TOTAL_ITEMS][32];
+    char     look_ids[LP_TOTAL_ITEMS][24];   /* memory key per slot */
+    uint8_t  look_cat[LP_TOTAL_ITEMS];       /* brand per slot (CAT_*) */
     char     pack_banner[36];
     uint8_t  panels[LP_NUM_PANELS][LP_PANEL_BYTES];
     uint8_t  ticker_buf[LP_PANEL_BYTES];
@@ -299,6 +326,15 @@ static const char lp_builtin_names[LP_TOTAL_ITEMS][24] = {
     "标准 Provia",
     "理光正片",
     "理光负片"
+};
+
+/* Stable memory keys for the built-in looks (their records carry no id). */
+static const char lp_builtin_ids[LP_TOTAL_ITEMS][16] = {
+    "stock",
+    "zv-st", "zv-pt", "zv-nt", "zv-fl", "zv-fl2", "zv-fl3", "zv-in", "zv-sh",
+    "fuji-cc", "fuji-nc", "fuji-nn", "fuji-astia", "fuji-velvia",
+    "fuji-hi", "fuji-std", "fuji-provia",
+    "gr-pos", "gr-neg"
 };
 
 /* Refined dark-glass palette (Sony FX3 / Leica Q translucent HUD aesthetic) */
@@ -506,9 +542,83 @@ static void lp_reset_all_adj(volatile struct lp_state *s) {
     for (int i = 0; i < LP_TOTAL_ITEMS; i++) lp_reset_adj(&s->slot_adj[i]);
 }
 
+static void lp_copy_adj(volatile struct lp_slot_adj *d, volatile struct lp_slot_adj *src) {
+    d->contrast = src->contrast;
+    d->saturation = src->saturation;
+    d->highlight = src->highlight;
+    d->shadow = src->shadow;
+    d->fade = src->fade;
+    d->strength10 = src->strength10;
+    d->pad[0] = 0u;
+    d->pad[1] = 0u;
+}
+
+static int lp_starts_with(const char *s, const char *p) {
+    if (!s || !p) return 0;
+    for (int i = 0; p[i]; i++) {
+        if (s[i] != p[i]) return 0;
+        if (!s[i]) return 0;
+    }
+    return 1;
+}
+
+static int lp_streq(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    for (int i = 0;; i++) {
+        if (a[i] != b[i]) return 0;
+        if (!a[i]) return 1;
+    }
+}
+
+/* Brand of a look: the id prefix decides (ZVLOOK01 record id or built-in key). */
+static int lp_cat_of_id(const char *id) {
+    if (lp_starts_with(id, "fuji-")) return CAT_FUJI;
+    if (lp_starts_with(id, "kodak-")) return CAT_KODAK;
+    if (lp_starts_with(id, "leica-")) return CAT_LEICA;
+    if (lp_starts_with(id, "ricoh-")) return CAT_RICOH;
+    if (lp_starts_with(id, "sony-")) return CAT_SONY;
+    if (lp_starts_with(id, "zv")) return CAT_SONY;
+    if (lp_starts_with(id, "cine")) return CAT_CINE;
+    return CAT_OTHER;
+}
+
+/* Remembered tune of a look id. */
+static volatile struct lp_id_mem *lp_mem_find(volatile struct lp_state *s, const char *key) {
+    if (!key || !key[0]) return 0;
+    for (uint32_t i = 0; i < s->id_mem_n; i++) {
+        if (lp_streq((const char *)s->id_mem[i].key, key)) return &s->id_mem[i];
+    }
+    return 0;
+}
+
+static volatile struct lp_id_mem *lp_mem_get(volatile struct lp_state *s, const char *key) {
+    if (!key || !key[0]) return 0;
+    volatile struct lp_id_mem *e = lp_mem_find(s, key);
+    if (e) return e;
+    if (s->id_mem_n >= (uint32_t)LP_ID_MEM) return 0;
+    e = &s->id_mem[s->id_mem_n];
+    s->id_mem_n++;
+    (void)utf8_copy_bounded((char *)e->key, 0, 24, key, 23);
+    lp_reset_adj(&e->adj);
+    return e;
+}
+
+/* Load the remembered tune of every look of the active catalog into the slots. */
+static void lp_load_slot_tunes(volatile struct lp_state *s, int32_t cnt) {
+    for (int32_t i = 1; i <= cnt && i < LP_TOTAL_ITEMS; i++) {
+        volatile struct lp_id_mem *e = lp_mem_get(s, (const char *)s->look_ids[i]);
+        if (e) lp_copy_adj(&s->slot_adj[i], &e->adj);
+        else lp_reset_adj(&s->slot_adj[i]);
+    }
+}
+
 static void lp_load_builtin_names(volatile struct lp_state *s) {
     for (int i = 0; i < LP_TOTAL_ITEMS; i++) {
         (void)utf8_copy_bounded((char *)s->look_names[i], 0, 32, lp_builtin_names[i], 31);
+        (void)utf8_copy_bounded((char *)s->look_ids[i], 0, 24, lp_builtin_ids[i], 23);
+        s->look_cat[i] = (uint8_t)((i >= 1 && i <= 8) ? CAT_SONY
+                                : ((i >= 9 && i <= 16) ? CAT_FUJI
+                                : ((i >= 17 && i <= 18) ? CAT_RICOH : CAT_OTHER)));
     }
 }
 
@@ -672,14 +782,19 @@ static int32_t lp_hot_swap_catalog(volatile struct lp_state *s, const uint8_t *b
     return zvc_write_reg(ZVC_FD_APPLY, ZVC_NEUTRAL_WORD, 0u);
 }
 
-/* Family classification: 0 = ZV (1..8), 1 = FILM (9..16), 2 = GR (17..18), 3 = Stock/Custom. */
+/* Family classification: 0 = ZV (1..8), 1 = FILM (9..16), 2 = GR (17..18),
+ * 3..9 = the brand of an imported pack's look (LP_FAM_BUILTIN + CAT_*),
+ * 9 = Stock. */
 static int lp_slot_family(const volatile struct lp_state *s, int32_t slot) {
-    if (slot <= 0) return 3;
-    if (s->custom_pack) return 1;
+    if (slot <= 0) return 9;
+    if (s->custom_pack) {
+        uint8_t c = (slot < LP_TOTAL_ITEMS) ? s->look_cat[slot] : (uint8_t)CAT_OTHER;
+        return LP_FAM_BUILTIN + (int)c;
+    }
     if (slot >= 1 && slot <= 8) return 0;
     if (slot >= 9 && slot <= 16) return 1;
     if (slot >= 17 && slot <= 18) return 2;
-    return 3;
+    return 9;
 }
 
 static const unsigned char *lp_family_accent(int fam) {
@@ -687,9 +802,17 @@ static const unsigned char *lp_family_accent(int fam) {
     static const unsigned char C_FAM_FILM[4]  = { 45, 212, 191, 255}; /* Fuji Film Emerald */
     static const unsigned char C_FAM_GR[4]    = { 96, 165, 250, 255}; /* Ricoh GR Cobalt */
     static const unsigned char C_FAM_STOCK[4] = {148, 163, 184, 255}; /* Cool Silver */
-    if (fam == 0) return C_FAM_ZV;
-    if (fam == 1) return C_FAM_FILM;
+    static const unsigned char C_FAM_KODAK[4] = {244, 176,  66, 255}; /* Kodak Amber */
+    static const unsigned char C_FAM_LEICA[4] = {196, 181, 253, 255}; /* Leica Lilac */
+    static const unsigned char C_FAM_RICOH[4] = { 74, 222, 128, 255}; /* Ricoh Green */
+    static const unsigned char C_FAM_CINE[4]  = {244, 114, 182, 255}; /* Cine Pink */
+    if (fam == 0 || fam == 3) return C_FAM_ZV;
+    if (fam == 1 || fam == 4) return C_FAM_FILM;
     if (fam == 2) return C_FAM_GR;
+    if (fam == 5) return C_FAM_KODAK;
+    if (fam == 6) return C_FAM_LEICA;
+    if (fam == 7) return C_FAM_RICOH;
+    if (fam == 8) return C_FAM_CINE;
     return C_FAM_STOCK;
 }
 
@@ -826,14 +949,17 @@ static void lp_draw_badge_and_tabs(volatile struct lp_state *s, int32_t eff_slot
     place_panel((void *)s->panels[PNL_BADGE_ACCENT], 17, 17, 4, 36);
     style_panel((void *)s->panels[PNL_BADGE_ACCENT], badge_acc, C_TRANSPARENT, 0.0f);
 
-    static const char fam_tags[4][8] = {"ZV", "FILM", "GR", "原厂"};
+    static const char fam_tags[10][12] = {
+        "ZV", "FILM", "GR",                  /* built-in families */
+        "ZV", "富士", "柯达", "徕卡", "理光", "胶片", "其他"   /* imported pack brands */
+    };
     char *btxt = (char *)s->texts[LBL_BADGE];
     int bp = 0;
     if (s->ab_orig) {
         bp = str_append(btxt, bp, 48, "原片 | A/B 对比");
     } else if (eff_slot > 0) {
         const volatile struct lp_slot_adj *ea = &s->slot_adj[eff_slot];
-        bp = str_append(btxt, bp, 48, s->custom_pack ? "SD" : fam_tags[eff_fam]);
+        bp = str_append(btxt, bp, 48, fam_tags[(eff_fam >= 0 && eff_fam < 10) ? eff_fam : 9]);
         bp = str_append(btxt, bp, 48, " | ");
         bp = utf8_copy_bounded(btxt, bp, 48, (const char *)s->look_names[eff_slot], 24);
         bp = str_append(btxt, bp, 48, " ");
@@ -1240,6 +1366,11 @@ static void lp_set_param_value(volatile struct lp_state *s, int param_idx, int32
     else if (param_idx == PAR_FADE)       a->fade = (uint8_t)clamp_i32(value, 0, 9);
     else if (param_idx == PAR_SATURATION) a->saturation = (int8_t)clamp_i32(value, -9, 9);
     else                                  a->strength10 = (uint8_t)clamp_i32(value, 1, 10);
+    /* The tune follows the look, not the slot: remember it under the look id. */
+    if (s->sel > 0 && s->sel < LP_TOTAL_ITEMS) {
+        volatile struct lp_id_mem *e = lp_mem_get(s, (const char *)s->look_ids[s->sel]);
+        if (e) lp_copy_adj(&e->adj, &s->slot_adj[s->sel]);
+    }
     lp_sync_active_strength(s);
     (void)zvc_apply_slot(s, s->sel);
     lp_draw(s);
@@ -1278,6 +1409,10 @@ static void lp_reset_current_slot(volatile struct lp_state *s) {
     s->ab_orig = 0;
     s->sel = s->cursor = target;
     lp_reset_adj(&s->slot_adj[target]);
+    if (target > 0 && target < LP_TOTAL_ITEMS) {
+        volatile struct lp_id_mem *e = lp_mem_get(s, (const char *)s->look_ids[target]);
+        if (e) lp_reset_adj(&e->adj);
+    }
     lp_sync_active_strength(s);
     (void)zvc_apply_slot(s, s->sel);
     lp_draw(s);
@@ -1297,7 +1432,27 @@ static void lp_toggle_ab(volatile struct lp_state *s) {
 }
 
 static void lp_cycle_family(volatile struct lp_state *s) {
-    if (!s->custom_pack && s->active_count >= 17) {
+    if (s->custom_pack) {
+        /* Inside an imported pack the button walks the brands: it jumps to the
+         * first look of the next brand, so a pack of several brands is one
+         * press away from each of them. */
+        int32_t cnt = s->active_count;
+        if (cnt < 1) return;
+        int32_t cur = (s->cursor >= 1 && s->cursor <= cnt) ? s->cursor : 1;
+        uint8_t c0 = (cur < LP_TOTAL_ITEMS) ? s->look_cat[cur] : (uint8_t)CAT_OTHER;
+        for (int32_t step = 1; step <= cnt; step++) {
+            int32_t idx = cur + step;
+            if (idx > cnt) idx -= cnt;
+            if (s->look_cat[idx] != c0) {
+                lp_select_slot_live(s, idx);
+                return;
+            }
+        }
+        /* One brand only: keep the old Stock / first look toggle. */
+        lp_select_slot_live(s, s->cursor == 0 ? 1 : 0);
+        return;
+    }
+    if (s->active_count >= 17) {
         if (s->cursor >= 1 && s->cursor <= 8) lp_select_slot_live(s, 9);
         else if (s->cursor >= 9 && s->cursor <= 16) lp_select_slot_live(s, 17);
         else lp_select_slot_live(s, 1);
@@ -1322,7 +1477,7 @@ static void lp_import_pack(volatile struct lp_state *s, int32_t pack_idx) {
         s->custom_pack = 0;
         s->pack_applied_idx = 0;
         lp_load_builtin_names(s);
-        lp_reset_all_adj(s);
+        lp_load_slot_tunes(s, (int32_t)ZVC_LOOK_COUNT);
         s->ab_orig = 0;
         s->sel = s->cursor = 0;
         s->last_sel = 1;
@@ -1376,6 +1531,11 @@ static void lp_import_pack(volatile struct lp_state *s, int32_t pack_idx) {
         const char *rname = (const char *)(rec + 32u);
         if (!rname[0]) rname = (const char *)rec;
         (void)utf8_copy_bounded((char *)s->look_names[i + 1u], 0, 32, rname, 31);
+        /* The record id is the memory key and tells the brand of the look. */
+        char idbuf[24];
+        (void)utf8_copy_bounded(idbuf, 0, 24, (const char *)rec, 23);
+        (void)utf8_copy_bounded((char *)s->look_ids[i + 1u], 0, 24, idbuf, 23);
+        s->look_cat[i + 1u] = (uint8_t)lp_cat_of_id(idbuf);
     }
     zsd_munmap_anon(buf, 65536u);
 
@@ -1384,7 +1544,7 @@ static void lp_import_pack(volatile struct lp_state *s, int32_t pack_idx) {
     s->active_count = (int32_t)cnt;
     s->custom_pack = 1;
     s->pack_applied_idx = pack_idx;
-    lp_reset_all_adj(s);
+    lp_load_slot_tunes(s, (int32_t)cnt);
     s->ab_orig = 0;
     s->sel = s->cursor = 0;
     s->last_sel = 1;
