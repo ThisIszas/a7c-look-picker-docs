@@ -678,6 +678,14 @@ def _collect_status(camera) -> dict:
             "busybox base64 /usr/share/avsystemsound/Dslr_Emnt_Shutter_Sha3.bin 2>&1",
         )
         out["tmp_beeplist"] = exec_readonly_shell(camera.dev, "tmp_beeplist", "ls -la /tmp/beeplist.txt /mnt/beeplist.txt 2>&1")
+        out['snd_procs'] = exec_readonly_shell(camera.dev, 'snd_procs',
+            'for p in /proc/[0-9]*; do c=$(busybox cat $p/comm 2>/dev/null); echo P $c; done', timeout=60.0)
+        out['snd_ns_beep'] = exec_readonly_shell(camera.dev, 'snd_ns_beep',
+            'for p in /proc/[0-9]*; do c=$(busybox cat $p/comm 2>/dev/null); f=$(busybox ls -l $p/root/tmp/beeplist.txt 2>&1); echo NS $c :: $f; done', timeout=90.0)
+        out['snd_libobj'] = exec_readonly_shell(camera.dev, 'snd_libobj',
+            'for p in /proc/[0-9]*; do c=$(busybox cat $p/comm 2>/dev/null); if busybox grep -q libObj.so $p/maps 2>/dev/null; then echo LIBOBJ $c; fi; done', timeout=90.0)
+        out['snd_beep_sha'] = exec_readonly_shell(camera.dev, 'snd_beep_sha',
+            'busybox sha256sum /tmp/beeplist.txt 2>&1', timeout=30.0)
         for tag, path in (
             ("etc_autoexec_sh", "/etc/autoexec.sh"),
             ("zvc_boot_log", "/setting/zvc/zvc-boot.log"),
