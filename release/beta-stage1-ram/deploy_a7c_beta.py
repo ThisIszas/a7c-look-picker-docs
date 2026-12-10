@@ -451,6 +451,31 @@ def _collect_status(camera) -> dict:
         out["bt_proc"] = exec_readonly_shell(camera.dev, "bt_proc", "ls -l /proc/*/exe 2>/dev/null | grep -i bt")
         out["proc_dirs"] = exec_readonly_shell(camera.dev, "proc_dirs", "ls -ld /proc/[0-9]* 2>/dev/null")
         out["dmesg_reboot"] = exec_readonly_shell(camera.dev, "dmesg_reboot", "dmesg 2>/dev/null | grep -i -E \"panic|watchdog|reboot|restart|reset\"")
+        out["tmp_root"] = exec_readonly_shell(camera.dev, "tmp_root", "ls -la /tmp 2>&1")
+        out["tmp_logs"] = exec_readonly_shell(camera.dev, "tmp_logs", "ls -la /tmp/*.log /tmp/*panic* /tmp/*crash* /tmp/*msg* /tmp/*dump* /var/log /var/log/* 2>&1")
+        out["proc_stat"] = exec_readonly_shell(camera.dev, "proc_stat", "cat /proc/stat 2>&1")
+        out["setting_ls"] = exec_readonly_shell(camera.dev, "setting_ls", "ls -la /setting 2>&1")
+        out["setting_zvc_ls"] = exec_readonly_shell(camera.dev, "setting_zvc_ls", "ls -la /setting/zvc 2>&1")
+        out["mounts_setting"] = exec_readonly_shell(camera.dev, "mounts_setting", "cat /proc/mounts | grep -i -E \"setting|/etc\"")
+        out["etc_ls"] = exec_readonly_shell(camera.dev, "etc_ls", "ls -la /etc 2>&1")
+        for tag, path in (
+            ("etc_autoexec_sh", "/etc/autoexec.sh"),
+            ("zvc_boot_log", "/setting/zvc/zvc-boot.log"),
+            ("bootmark_log", "/setting/zvc/bootmark.log"),
+            ("zvc_boot_sh", "/setting/zvc/zvc-boot.sh"),
+        ):
+            out[tag] = _read_camera_file(camera, path)
+            print("[a7c-beta] %s (%s, %d B):" % (tag, path, out[tag].get("bytes", 0)), flush=True)
+        for tag, path in (
+            ("autoexec_sh", "/tmp/autoexec.sh"),
+            ("zvc_hit_log", "/tmp/zvc-hit.log"),
+            ("ae_new", "/tmp/ae.new"),
+            ("a7c_v41_start", "/tmp/a7c-v41-test-start.sh"),
+        ):
+            out[tag] = _read_camera_file(camera, path)
+            print("[a7c-beta] %s (%s, %d B):" % (tag, path, out[tag].get("bytes", 0)), flush=True)
+            for line in out[tag].get("output", "").splitlines():
+                print("    " + line, flush=True)
         out["ps_all"] = exec_readonly_shell(camera.dev, "ps_all", "ps 2>/dev/null")
     except Exception as exc:
         out["shell_error"] = str(exc)

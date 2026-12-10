@@ -1135,27 +1135,47 @@ static void sd_acknowledge_stop(const Ctx *c) {
 
 /* Counted, so that a view which keeps rebuilding its tree cannot fill the log. */
 __attribute__((section(".text.zdata"), used)) static volatile uint32_t root_foreign_notes;
+__attribute__((section(".text.zdata"), used)) static volatile uint32_t root_shape_notes;
 
 #if defined(MLV2_TARGET_A7C)
-/* Is this the page tab bar of the menu? The sixth tab answers with the stock tab
- * bar artwork - 0x020cc117, measured on the ILCE-7C body (mod_loader.log,
- * tab6_icon). Every other view builds a tree of its own: the shooting screen,
- * the playback. Taking such a tree over would replace its children with our
- * menu tabs, and the firmware would then render a tree that is not its own.
- * The node pointers cannot be compared for that: the firmware rebuilds the menu
- * tree whenever the menu is opened, so the children are new objects every
- * time - only the artwork id tells the tab bar from another tree. */
+/* Is this the page tab bar of the menu?
+ *
+ * The judgement must not call into the firmware. vtable slot 32 is the property
+ * getter on the tab class only; on any other node it is a different method with a
+ * different signature, and calling it takes the camera down - the MENU never
+ * opens and the body reboots (2026-12-10: every view builds a tree of its own,
+ * and the playback tree passes the child count filter too, so the artwork query
+ * was a wild call on a node that is not a tab).
+ *
+ * The shape is the only safe evidence: the page tab bar is six tab nodes of one
+ * and the same class. The node pointers cannot be compared - the firmware
+ * rebuilds the menu tree whenever the menu is opened, so the children are new
+ * objects every time - but the class of a tab does not change, so its vtable
+ * pointer does.
+ *
+ * The verdict and the shape are logged, so a refused tree can be identified from
+ * /tmp_bt/mods/mod_loader.log instead of being guessed at.
+ */
 static int root_is_tabbar(Node *root) {
+    if (!root || !root->children) return 0;
     Node *tab = (Node *)root->children[5];
     if (!tab || !tab->vtable) return 0;
     uint32_t vt = (uint32_t)tab->vtable;
     if (vt < 0x04000000u || vt >= 0x20000000u) return 0;
-    uint32_t fn = (uint32_t)tab->vtable[32];
-    if (fn < 0x04000000u || fn >= 0x20000000u || !(fn & 1u)) return 0;
-    typedef int (*fn_t)(void *, int32_t, uint32_t *);
-    uint32_t res = 0;
-    if (((fn_t)fn)(tab, 29, &res) != 1) return 0;
-    return res == 0x020cc117u;
+    uint32_t same = 0u;
+    for (uint32_t i = 0; i < 6u; i++) {
+        Node *ch = (Node *)root->children[i];
+        if (!ch || !ch->vtable) return 0;
+        if ((uint32_t)ch->vtable == vt) same++;
+    }
+    int ok = (same == 6u);
+    if (root_shape_notes < 8u) {
+        root_shape_notes++;
+        ml_log(ok ? "tabbar_ok" : "tabbar_no", vt);
+        ml_log("tabbar_shape", same | (ok ? 0x100u : 0u) |
+               ((uint32_t)root->child_count << 8));
+    }
+    return ok;
 }
 #endif
 
@@ -1167,9 +1187,11 @@ static uint32_t core_before_set_root(uint32_t menu, uint32_t root_addr) {
         (uint32_t)root->children < 0x00100000u) return root_addr;
     Ctx *c = ctx_get();
     if (!c) return root_addr;
-    /* Only the page tab bar of the menu may be extended. */
+    /* Only the page tab bar of the menu may be extended. A tree we have
+     * already extended is ours by definition; a fresh tree must look like the
+     * page tab bar before we touch its children. */
 #if defined(MLV2_TARGET_A7C)
-    if (!root_is_tabbar(root)) {
+    if (root->children != c->root_children && !root_is_tabbar(root)) {
         if (root_foreign_notes < 8u) {   /* the log lives in a 1 MiB tmpfs */
             root_foreign_notes++;
             ml_log("root_foreign", root_addr);
