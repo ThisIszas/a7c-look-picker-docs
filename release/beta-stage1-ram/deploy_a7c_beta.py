@@ -133,8 +133,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/03_lut_kernel/zvc_ctl.elf",
         camera_dest="/tmp_bt/zvc_ctl",
         mode="700",
-        expected_bytes=40456,
-        expected_sha256="df2c8258b22ff0c359e24901d2326ac27e65348d6a37565af27cb12670fe9fe7",
+        expected_bytes=41032,
+        expected_sha256="804748acf5052f061537593a9840f383144f09f3fa5a1164279c31964e72cb63",
     ),
 )
 
@@ -148,21 +148,21 @@ CHAIN_PAYLOADS: tuple[PayloadSpec, ...] = (
         camera_dest="/tmp_bt/a7c-v50.tar",
         mode="644",
         expected_bytes=163840,
-        expected_sha256="2a7c4ac26d9807780ee28abdd800819682f8cdd2ac8e5b90de4eb93ea414cf70",
+        expected_sha256="2f5dddefb9fb1d25350419b87e89dda3c7af77c91deac35224e26a6e431d17d1",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/a7c-v50-start.sh",
         camera_dest="/tmp_bt/a7c-v50-start.sh",
         mode="644",
         expected_bytes=5135,
-        expected_sha256="0140667d667d510447c9e1d21bb3ad6ad7e9a1f248eba9915765e91334ac9a22",
+        expected_sha256="09472a22b20253d1e654e0045ca86f9efd71868626f0570c45e7c0477ab09924",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/autoexec.v50.sh",
         camera_dest="/tmp_bt/autoexec.v50.sh",
         mode="644",
         expected_bytes=962,
-        expected_sha256="06ffe7fdf0be629541f5a85a7fb34080cd31a73bb1f5dea053d0e9a442376af2",
+        expected_sha256="bcc4c911a9c5bd5fa4ce90939e039844c79aa60e11818bd8417ef6ef31925df8",
     ),
 )
 
@@ -216,6 +216,9 @@ FLASH_AUTOEXEC_PATH = "/etc/autoexec.sh"
 FLASH_PRELOAD = "/etc/ld.so.preload"
 FLASH_PRELOAD_BACKUP = "/etc/ld.so.preload.orig"
 FLASH_HOOK_SO = "/etc/a6400-autoexec.so"
+FLASH_AUTOEXEC_V50_SHA256 = "bcc4c911a9c5bd5fa4ce90939e039844c79aa60e11818bd8417ef6ef31925df8"
+FLASH_V50_TAR_SHA256 = "2f5dddefb9fb1d25350419b87e89dda3c7af77c91deac35224e26a6e431d17d1"
+FLASH_V50_START_SHA256 = "09472a22b20253d1e654e0045ca86f9efd71868626f0570c45e7c0477ab09924"
 FLASH_AUTOEXEC_BACKUP = "/etc/autoexec.sh.orig"
 FLASH_V50_TAR = "/tmp/a7c-v50.tar"
 FLASH_V50_START = "/tmp/a7c-v50-start.sh"
@@ -241,14 +244,69 @@ def exec_flash_write(dev, tag: str, cmd: str, timeout: float = 60.0) -> dict:
     return _exec_framed_shell(dev, tag, cmd, timeout)
 
 
+# Read-only-ish probe: create and remove 0 byte files in the candidate
+# directories to find out which ones accept a new file (and why not).
+FLASH_PROBE_RE = re.compile(
+    r"^/tmp_bt/zvc_ctl (touch|rm) "
+    r"(/tmp/a7c-v50\.probe|/setting/a7c-v50\.probe|/tmp_bt/a7c-v50\.probe"
+    r"|/tmp/a7cv50probe|/tmp/a7c-v50\.tar\.tmp|/tmp/autoexec\.sh\.orig"
+    r"|/tmp/a7c-v50probe2|/tmp/a7c-v50\.fcprobe)$"
+)
+
+
+def exec_flash_probe(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
+    if not FLASH_PROBE_RE.fullmatch(cmd.strip()):
+        raise ValueError(f"Blocked flash probe command (not whitelisted): {cmd!r}")
+    return _exec_framed_shell(dev, tag, cmd, timeout)
+
+
 def _sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _pull_camera_file(camera, path: str) -> tuple[int, bytes]:
-    """Read one camera file over FileControl, returning (status, raw bytes)."""
-    resp, data = read_path_filecontrol(camera, path)
-    return resp, (b"" if data is None else bytes(data))
+def _flash_write(camera, dst: str, data: bytes) -> dict:
+    """Write one file to the camera's persistent flash over FileControl.
+
+    The Sony FileControl service can write any path the camera's Linux side
+    can reach, and the write is followed by a read-back plus a SHA-256
+    comparison. (zvc_ctl put is not used here: open(O_WRONLY|O_CREAT|O_TRUNC)
+    on the a7C vfat answers ENOENT, while O_CREAT|O_EXCL on the very same
+    path succeeds, so the service writer is the portable path.)
+    """
+    camera.writeFile(dst, data)
+    resp, body = _pull_camera_file(camera, dst)
+    got = _sha256_hex(body or b"")
+    want = _sha256_hex(data)
+    if got != want:
+        raise RuntimeError(
+            f"Flash write read-back mismatch for {dst}: status={resp} bytes={len(body or b'')} "
+            f"sha256={got} expected={want}"
+        )
+    print(f"[a7c-beta] FLASH WRITE VERIFIED {dst} ({len(data)} B) sha256={got}", flush=True)
+    return {"dst": dst, "bytes": len(data), "sha256": got, "readback_ok": True}
+
+
+def _pull_camera_file(camera, path: str, retries: int = 4) -> tuple[int, bytes]:
+    """Read one camera file over FileControl, returning (status, raw bytes).
+
+    The camera's USB service can wedge for a moment right after the hook
+    install (it freezes and resumes ~194 im.elf threads), so a read that
+    times out is retried instead of failing the whole session.
+    """
+    last_exc: Exception | None = None
+    for attempt in range(retries):
+        try:
+            resp, data = read_path_filecontrol(camera, path)
+            return resp, (b"" if data is None else bytes(data))
+        except Exception as exc:
+            last_exc = exc
+            print(
+                f"[a7c-beta] FileControl read {path} failed "
+                f"(attempt {attempt + 1}/{retries}): {exc}",
+                flush=True,
+            )
+            time.sleep(2.0)
+    raise RuntimeError(f"FileControl read {path} failed after {retries} attempts: {last_exc}")
 
 
 def load_and_verify_payloads(base_dir: Path = BASE_DIR) -> list[tuple[PayloadSpec, bytes]]:
@@ -640,11 +698,13 @@ def _dump_bootchain(camera, pull_dir: Path) -> dict:
     out: dict = {"pull_dir": str(pull_dir)}
     pull_dir.mkdir(parents=True, exist_ok=True)
     for name, path in (
-        ("ae.new", FLASH_AE_NEW),
-        ("a7c-v41-test.armed", FLASH_ARMED),
-        ("a7c-v41-test.used", FLASH_USED),
-        ("a7c-v41-test-start.sh", FLASH_START_SH),
-        ("a7c-v41-test.tar", FLASH_TAR),
+        ("ae.new", "/tmp/ae.new"),
+        ("a7c-v41-test.armed", "/tmp/a7c-v41-test.armed"),
+        ("a7c-v41-test.used", "/tmp/a7c-v41-test.used"),
+        ("a7c-v41-test-start.sh", "/tmp/a7c-v41-test-start.sh"),
+        ("a7c-v41-test.tar", "/tmp/a7c-v41-test.tar"),
+        ("a7c-v50.log", "/tmp/a7c-v50.log"),
+        ("a7c-v50-hit.log", "/tmp/a7c-v50-hit.log"),
         ("zvc-hit.log", "/tmp/zvc-hit.log"),
         ("autoexec.sh", "/tmp/autoexec.sh"),
         ("etc_autoexec.sh", "/etc/autoexec.sh"),
@@ -708,44 +768,49 @@ def _set_boot_hook(camera, dev, mode: str) -> dict:
     )
 
     if mode == "enable-boot-hook":
+        # Pre-check 1: the V5.0 boot chain must already be installed, otherwise
+        # the hook would run the old (inert) entry and nothing would happen.
+        chain_resp, chain_entry = _pull_camera_file(camera, FLASH_AUTOEXEC_PATH)
+        chain_sha = _sha256_hex(chain_entry) if chain_entry else None
+        print(f"[a7c-beta] PRE-CHECK {FLASH_AUTOEXEC_PATH}: {len(chain_entry)} B sha256={chain_sha}", flush=True)
+        out["precheck_autoexec"] = {"status": chain_resp, "bytes": len(chain_entry), "sha256": chain_sha}
+        if chain_sha != FLASH_AUTOEXEC_V50_SHA256:
+            raise RuntimeError(
+                "PRE-CHECK FAILED: " + FLASH_AUTOEXEC_PATH + " does not hold the V5.0 boot entry "
+                f"(sha256={chain_sha}). Run --mode install-v50-chain first."
+            )
+        # Pre-check 2: the bundle and the loader must be on the flash.
+        for path, want in ((FLASH_V50_TAR, FLASH_V50_TAR_SHA256), (FLASH_V50_START, FLASH_V50_START_SHA256)):
+            r, body = _pull_camera_file(camera, path)
+            got = _sha256_hex(body) if body else None
+            print(f"[a7c-beta] PRE-CHECK {path}: {len(body)} B sha256={got}", flush=True)
+            out.setdefault("precheck_chain", []).append({"path": path, "bytes": len(body), "sha256": got})
+            if got != want:
+                raise RuntimeError(f"PRE-CHECK FAILED: {path} is missing or has the wrong hash (sha256={got}).")
+        # Pre-check 3: report whether the hook has already fired at least once.
+        hit_resp, hit = _pull_camera_file(camera, "/tmp/a7c-v50-hit.log")
+        out["precheck_hit_log"] = {"status": hit_resp, "bytes": len(hit)}
+        print(
+            f"[a7c-beta] PRE-CHECK /tmp/a7c-v50-hit.log: {len(hit)} B "
+            f"({'hook already fired' if hit else 'hook has not fired yet'})",
+            flush=True,
+        )
+
         if b"a6400-autoexec.so" in current:
             print("[a7c-beta] Boot hook is already enabled; nothing to write.", flush=True)
             out["already"] = True
             return out
         hook_line = (FLASH_HOOK_SO + "\n").encode("ascii")
-        camera.writeFile("/tmp_bt/ld.so.preload.orig", current)
-        rb_resp, rb = read_path_filecontrol(camera, "/tmp_bt/ld.so.preload.orig")
-        if rb_resp not in (0, 1) or bytes(rb or b"") != current:
-            raise RuntimeError("Staging the ld.so.preload rollback image failed")
-        camera.writeFile("/tmp_bt/ld.so.preload.v50", hook_line)
-        rb_resp, rb = read_path_filecontrol(camera, "/tmp_bt/ld.so.preload.v50")
-        if rb_resp not in (0, 1) or bytes(rb or b"") != hook_line:
-            raise RuntimeError("Staging the ld.so.preload hook line failed")
-        steps = [
-            ("/tmp_bt/ld.so.preload.orig", FLASH_PRELOAD_BACKUP, current),
-            ("/tmp_bt/ld.so.preload.v50", FLASH_PRELOAD, hook_line),
-        ]
+        steps = []
+        if current:
+            steps.append((FLASH_PRELOAD_BACKUP, current))
+        steps.append((FLASH_PRELOAD, hook_line))
     else:
-        empty = b""
-        camera.writeFile("/tmp_bt/ld.so.preload.off", empty)
-        steps = [("/tmp_bt/ld.so.preload.off", FLASH_PRELOAD, empty)]
+        steps = [(FLASH_PRELOAD, b"")]
 
-    for src, dst, data in steps:
-        cmd = f"/tmp_bt/zvc_ctl put {src} {dst}"
-        print(f"[a7c-beta] FLASH WRITE {src} -> {dst} ({len(data)} B)...", flush=True)
-        res = exec_flash_write(dev, "put_" + dst.replace("/", "_"), cmd)
-        out.setdefault("writes", []).append({"dst": dst, "cmd": cmd, "result": res})
-        if res["exit_code"] != 0 or "ZVC_PUT_OK" not in res["output"]:
-            raise RuntimeError(f"Flash write failed for {dst}: {res}")
-        rresp, body = _pull_camera_file(camera, dst)
-        got = _sha256_hex(body) if body else _sha256_hex(b"")
-        want = _sha256_hex(data)
-        if got != want:
-            raise RuntimeError(
-                f"Flash read-back mismatch for {dst}: status={rresp} bytes={len(body)} "
-                f"sha256={got} expected={want}"
-            )
-        print(f"[a7c-beta] FLASH WRITE VERIFIED {dst} sha256={got}", flush=True)
+    for dst, data in steps:
+        print(f"[a7c-beta] FLASH WRITE {dst} ({len(data)} B)...", flush=True)
+        out.setdefault("writes", []).append(_flash_write(camera, dst, data))
 
     out["verified"] = True
     return out
@@ -771,6 +836,35 @@ def _install_v50_chain(camera, dev, chain_payloads) -> dict:
     out["autoexec_before"] = {"status": resp, "bytes": len(live), "sha256": live_sha}
     print(f"[a7c-beta] current {FLASH_AUTOEXEC_PATH}: {len(live)} B sha256={live_sha}", flush=True)
 
+    probes: list[dict] = []
+
+    # Probe A: can the Sony FileControl service write outside /tmp_bt?
+    fc_payload = b"A7C_V50_FC_PROBE\n"
+    try:
+        camera.writeFile("/tmp/a7c-v50.fcprobe", fc_payload)
+        fb_resp, fb = read_path_filecontrol(camera, "/tmp/a7c-v50.fcprobe")
+        ok = fb_resp in (0, 1) and bytes(fb or b"") == fc_payload
+        probes.append({"path": "/tmp/a7c-v50.fcprobe", "action": "filecontrol_write", "ok": ok, "bytes": len(fb or b"")})
+        print(f"[a7c-beta] PROBE filecontrol write /tmp/a7c-v50.fcprobe: ok={ok}", flush=True)
+        if ok:
+            rm = exec_flash_probe(camera.dev, "probe_rm", "/tmp_bt/zvc_ctl rm /tmp/a7c-v50.fcprobe")
+            probes.append({"path": "/tmp/a7c-v50.fcprobe", "action": "rm", "exit_code": rm["exit_code"], "output": rm["output"].strip()})
+    except Exception as exc:
+        probes.append({"path": "/tmp/a7c-v50.fcprobe", "action": "filecontrol_write", "error": str(exc)})
+        print(f"[a7c-beta] PROBE filecontrol write failed: {exc}", flush=True)
+
+    for path in ("/tmp/a7c-v50.probe", "/setting/a7c-v50.probe", "/tmp_bt/a7c-v50.probe",
+                 "/tmp/a7cv50probe", "/tmp/a7c-v50.tar.tmp", "/tmp/autoexec.sh.orig",
+                 "/tmp/a7c-v50probe2"):
+        res = exec_flash_probe(camera.dev, "probe_touch", f"/tmp_bt/zvc_ctl touch {path}")
+        probes.append({"path": path, "action": "touch", "exit_code": res["exit_code"], "output": res["output"].strip()})
+        print(f"[a7c-beta] PROBE touch {path}: rc={res['exit_code']} {res['output'].strip()}", flush=True)
+        if res["exit_code"] == 0:
+            rm = exec_flash_probe(camera.dev, "probe_rm", f"/tmp_bt/zvc_ctl rm {path}")
+            probes.append({"path": path, "action": "rm", "exit_code": rm["exit_code"], "output": rm["output"].strip()})
+            print(f"[a7c-beta] PROBE rm   {path}: rc={rm['exit_code']} {rm['output'].strip()}", flush=True)
+    out["probes"] = probes
+
     staged = {spec.rel_src: data for spec, data in chain_payloads}
     new_autoexec = staged["payloads/01_loader/autoexec.v50.sh"]
     new_sha = _sha256_hex(new_autoexec)
@@ -792,30 +886,17 @@ def _install_v50_chain(camera, dev, chain_payloads) -> dict:
         raise RuntimeError("Staging the boot entry rollback image failed")
 
     steps = [
-        ("/tmp_bt/a7c-v50.tar", FLASH_V50_TAR, staged["payloads/01_loader/a7c-v50.tar"]),
-        ("/tmp_bt/a7c-v50-start.sh", FLASH_V50_START, staged["payloads/01_loader/a7c-v50-start.sh"]),
-        ("/tmp_bt/autoexec.orig", FLASH_AUTOEXEC_BACKUP, live),
-        ("/tmp_bt/autoexec.v50.sh", FLASH_AUTOEXEC_PATH, new_autoexec),
+        (FLASH_AUTOEXEC_BACKUP, live),
+        (FLASH_V50_TAR, staged["payloads/01_loader/a7c-v50.tar"]),
+        (FLASH_V50_START, staged["payloads/01_loader/a7c-v50-start.sh"]),
+        (FLASH_AUTOEXEC_PATH, new_autoexec),
     ]
-    for src, dst, data in steps:
-        cmd = f"/tmp_bt/zvc_ctl put {src} {dst}"
-        print(f"[a7c-beta] FLASH WRITE {src} -> {dst} ({len(data)} B)...", flush=True)
-        res = exec_flash_write(dev, "put_" + dst.replace("/", "_"), cmd)
-        out["writes"].append({"dst": dst, "cmd": cmd, "result": res})
-        if res["exit_code"] != 0 or "ZVC_PUT_OK" not in res["output"]:
-            raise RuntimeError(f"Flash write failed for {dst}: {res}")
-        rresp, body = _pull_camera_file(camera, dst)
-        got = _sha256_hex(body) if body else None
-        want = _sha256_hex(data)
-        if rresp not in (0, 1) or got != want:
-            raise RuntimeError(
-                f"Flash read-back mismatch for {dst}: status={rresp} bytes={len(body)} "
-                f"sha256={got} expected={want}"
-            )
-        print(f"[a7c-beta] FLASH WRITE VERIFIED {dst} sha256={got}", flush=True)
+    for dst, data in steps:
+        print(f"[a7c-beta] FLASH WRITE {dst} ({len(data)} B)...", flush=True)
+        out["writes"].append(_flash_write(camera, dst, data))
 
     out["verified"] = True
-    out["rollback_cmd"] = "/tmp_bt/zvc_ctl put /tmp_bt/autoexec.orig /etc/autoexec.sh"
+    out["rollback_cmd"] = f"restore {FLASH_AUTOEXEC_BACKUP} -> {FLASH_AUTOEXEC_PATH}"
     return out
 
 
@@ -882,7 +963,7 @@ def run_session(mode: str, usb_backend: str, out_log: Path | None, pull_dir: Pat
                     record["bootchain_ls"] = exec_readonly_shell(
                         camera.dev,
                         "ls_dirs",
-                        "busybox grep -rl autoexec /etc 2>&1; busybox grep -rl a6400-autoexec /tmp/toprc /tmp/services 2>&1",
+                        "pidof im.elf 2>&1; busybox cat /proc/uptime 2>&1; busybox ls -la /tmp_bt 2>&1; busybox cat /proc/comm 2>&1",
                         timeout=45.0,
                     )
                 except Exception as exc:
@@ -1000,6 +1081,10 @@ def run_session(mode: str, usb_backend: str, out_log: Path | None, pull_dir: Pat
                 raise RuntimeError(f"im.elf PID changed during deploy! before={im_pid}, after={after_pids}")
             print(f"[a7c-beta] Post-deploy health PASS: im.elf PID={im_pid} alive & unchanged!", flush=True)
 
+            if mode in ("install-v50-chain", "enable-boot-hook", "disable-boot-hook"):
+                # The hook install just froze and resumed im.elf; give the
+                # camera's USB service a moment before the flash writes.
+                time.sleep(3.0)
             if mode in ("enable-boot-hook", "disable-boot-hook"):
                 record["boot_hook"] = _set_boot_hook(camera, camera.dev, mode)
                 print(

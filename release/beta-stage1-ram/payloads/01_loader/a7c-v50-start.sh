@@ -14,7 +14,7 @@ SRC=/tmp/a7c-v50.tar
 STAGE=$RAM/a7c-v50-stage
 COPY=$RAM/a7c-v50.copy
 LOCK=$RAM/a7c-v50.lock
-TAR_SHA=2a7c4ac26d9807780ee28abdd800819682f8cdd2ac8e5b90de4eb93ea414cf70
+TAR_SHA=2f5dddefb9fb1d25350419b87e89dda3c7af77c91deac35224e26a6e431d17d1
 
 exec >>"$LOG" 2>&1
 echo "A7C_V50_BEGIN uptime=$("$BB" cat /proc/uptime)"
@@ -66,7 +66,7 @@ install_artifact mlv2_guard        "$RAM/mlv2_guard"            700 f31dd44b4998
 install_artifact LookPicker.mod    "$RAM/mods/LookPicker.mod"   644 d66a4461a039067e81ba195f0f1e853b1decb3916311e0cfd5a39538ec432f2e
 install_artifact MenuTouchFull.mod "$RAM/mods/MenuTouchFull.mod" 644 2737a87ff12e72cd8436384da0f1ed60081822b7fde71b9834fdf29b93c65e2e
 install_artifact zvc_fl4.ko        "$RAM/zvc_fl4.ko"            644 cc8bc5de7c0db6a613d11c8b2556f6ad621f3a865814607bc5153db853649963
-install_artifact zvc_ctl           "$RAM/zvc_ctl"               700 df2c8258b22ff0c359e24901d2326ac27e65348d6a37565af27cb12670fe9fe7
+install_artifact zvc_ctl           "$RAM/zvc_ctl"               700 804748acf5052f061537593a9840f383144f09f3fa5a1164279c31964e72cb63
 
 # The LUT kernel and the 18 slot catalog. The catalog can only be committed
 # once per boot, so a failure here is not fatal.

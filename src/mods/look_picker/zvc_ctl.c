@@ -8,6 +8,8 @@
  *   zvc_ctl sel <slot>          Call FD_SEL (0x7E57) with slot in r2
  *   zvc_ctl stat                Call FD_STAT (0x7E59) (prints status to kernel log)
  *   zvc_ctl put <src> <dst>    Copy a file (writes <dst>.tmp first, then renames)
+ *   zvc_ctl touch <path>       Create an empty file (fails if it already exists)
+ *   zvc_ctl rm <path>          Delete a file
  */
 #include <stdint.h>
 #include "zvc_looks_data.h"
@@ -60,6 +62,11 @@ static void write_i32(int fd, int32_t v) {
     write_str(fd, buf);
 }
 
+static void write_errno(int fd, long ret) {
+    write_str(fd, " errno=");
+    write_i32(fd, (int32_t)(-ret));
+}
+
 static int streq(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
     return *a == '\0' && *b == '\0';
@@ -95,9 +102,11 @@ static int parse_u32(const char *s, uint32_t *out) {
 #define SYS_OPEN    5
 #define SYS_CLOSE   6
 #define SYS_RENAME  38
+#define SYS_UNLINK  10
 #define ZVC_O_WRONLY 1
 #define ZVC_O_CREAT  0100
 #define ZVC_O_TRUNC  01000
+#define ZVC_O_EXCL   0200
 
 static int zvc_put(const char *src, const char *dst) {
     static uint8_t buf[4096];
@@ -109,9 +118,20 @@ static int zvc_put(const char *src, const char *dst) {
     tmp[n + 4] = 0;
 
     long sfd = sc3(SYS_OPEN, (long)src, 0, 0);              /* O_RDONLY */
-    if (sfd < 0) { write_str(2, "ZVC_PUT_OPEN_SRC failed\n"); return -1; }
+    if (sfd < 0) {
+        write_str(2, "ZVC_PUT_OPEN_SRC failed");
+        write_errno(2, sfd);
+        write_str(2, "\n");
+        return -1;
+    }
     long dfd = sc3(SYS_OPEN, (long)tmp, ZVC_O_WRONLY | ZVC_O_CREAT | ZVC_O_TRUNC, 0644);
-    if (dfd < 0) { (void)sc3(SYS_CLOSE, sfd, 0, 0); write_str(2, "ZVC_PUT_OPEN_DST failed\n"); return -2; }
+    if (dfd < 0) {
+        (void)sc3(SYS_CLOSE, sfd, 0, 0);
+        write_str(2, "ZVC_PUT_OPEN_DST failed");
+        write_errno(2, dfd);
+        write_str(2, "\n");
+        return -2;
+    }
 
     long total = 0;
     for (;;) {
@@ -119,7 +139,9 @@ static int zvc_put(const char *src, const char *dst) {
         if (got < 0) {
             (void)sc3(SYS_CLOSE, dfd, 0, 0);
             (void)sc3(SYS_CLOSE, sfd, 0, 0);
-            write_str(2, "ZVC_PUT_READ failed\n");
+            write_str(2, "ZVC_PUT_READ failed");
+            write_errno(2, got);
+            write_str(2, "\n");
             return -3;
         }
         if (got == 0) break;
@@ -129,7 +151,9 @@ static int zvc_put(const char *src, const char *dst) {
             if (put <= 0) {
                 (void)sc3(SYS_CLOSE, dfd, 0, 0);
                 (void)sc3(SYS_CLOSE, sfd, 0, 0);
-                write_str(2, "ZVC_PUT_WRITE failed\n");
+                write_str(2, "ZVC_PUT_WRITE failed");
+                write_errno(2, put);
+                write_str(2, "\n");
                 return -4;
             }
             done += put;
@@ -140,7 +164,9 @@ static int zvc_put(const char *src, const char *dst) {
     (void)sc3(SYS_CLOSE, dfd, 0, 0);
     (void)sc3(SYS_CLOSE, sfd, 0, 0);
     if (sc3(SYS_RENAME, (long)tmp, (long)dst, 0) < 0) {
-        write_str(2, "ZVC_PUT_RENAME failed\n");
+        write_str(2, "ZVC_PUT_RENAME failed");
+        write_errno(2, -1);
+        write_str(2, "\n");
         return -5;
     }
     write_str(1, "ZVC_PUT_OK bytes=");
@@ -155,7 +181,7 @@ static int zvc_call(uint32_t cmd, uint32_t r1_val, uint32_t r2_val) {
 
 int zvc_main(int argc, char **argv) {
     if (argc < 2) {
-        write_str(2, "usage: zvc_ctl load|apply <slot> [packed]|sel <slot>|stat|put <src> <dst>\n");
+        write_str(2, "usage: zvc_ctl load|apply <slot> [packed]|sel <slot>|stat|put <src> <dst>|touch <path>|rm <path>\n");
         return 2;
     }
     const char *cmd = argv[1];
@@ -221,6 +247,31 @@ int zvc_main(int argc, char **argv) {
     if (streq(cmd, "put")) {
         if (argc < 4) { write_str(2, "usage: zvc_ctl put <src> <dst>\n"); return 2; }
         return zvc_put(argv[2], argv[3]) == 0 ? 0 : 1;
+    }
+    if (streq(cmd, "touch")) {
+        if (argc < 3) { write_str(2, "usage: zvc_ctl touch <path>\n"); return 2; }
+        long fd = sc3(SYS_OPEN, (long)argv[2], ZVC_O_WRONLY | ZVC_O_CREAT | ZVC_O_EXCL, 0644);
+        if (fd < 0) {
+            write_str(2, "ZVC_TOUCH_FAILED");
+            write_errno(2, fd);
+            write_str(2, "\n");
+            return 1;
+        }
+        (void)sc3(SYS_CLOSE, fd, 0, 0);
+        write_str(1, "ZVC_TOUCH_OK\n");
+        return 0;
+    }
+    if (streq(cmd, "rm")) {
+        if (argc < 3) { write_str(2, "usage: zvc_ctl rm <path>\n"); return 2; }
+        long rc = sc3(SYS_UNLINK, (long)argv[2], 0, 0);
+        if (rc < 0) {
+            write_str(2, "ZVC_RM_FAILED");
+            write_errno(2, rc);
+            write_str(2, "\n");
+            return 1;
+        }
+        write_str(1, "ZVC_RM_OK\n");
+        return 0;
     }
     if (streq(cmd, "stat")) {
         int rc = zvc_call(ZVC_FD_STAT, 0u, 0u);
