@@ -112,8 +112,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/01_loader/a7c_soundhook_compact.elf",
         camera_dest="/tmp_bt/a7c_soundhook",
         mode="700",
-        expected_bytes=9388,
-        expected_sha256="7a5eb46dff2a41ff93e2cc6a2470266dcb971111a20497fdf92f47ba894383fb",
+        expected_bytes=13492,
+        expected_sha256="846f5608ba4a49d03b6b6a8be8fcecbdce33a3be3b3d1951e6e7c65a368c5cda",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/MenuTouchFull.mod",
@@ -1052,20 +1052,37 @@ def run_session(
                     raise RuntimeError("Sound binary is too large")
                 spec = next(s for s, _ in payloads if s.rel_src.endswith("a7c_soundhook_compact.elf"))
                 tool = next(d for s, d in payloads if s.rel_src.endswith("a7c_soundhook_compact.elf"))
-                pcm_dest = "/tmp_bt/a7c.bin"
+                pcm_dest = "/tmp_bt/a.bin"
+                # A tool killed mid-run keeps im.elfs threads ptrace-attached, and the
+                # next attach then fails with EPERM.  Clear the stale one first.
+                kill_stale = exec_ram_shell(
+                    camera.dev,
+                    "kill_stale_soundhook",
+                    "for p in $(pidof a7c_soundhook); do kill -9 $p; done; sleep 2",
+                    timeout=60.0,
+                )
+                record["kill_stale"] = kill_stale
+                rm_pcm = exec_ram_shell(camera.dev, "rm_soundbin", "busybox rm -f " + pcm_dest)
+                record["sound_bin_rm"] = rm_pcm
                 record["sound_bin"] = upload_and_verify_ram_file(camera, pcm_dest, data)
+                rm_tool = exec_ram_shell(camera.dev, "rm_soundhook", "busybox rm -f " + spec.camera_dest)
+                record["soundhook_rm"] = rm_tool
                 record["soundhook"] = upload_and_verify_ram_file(camera, spec.camera_dest, tool)
+                chmod_pcm = exec_ram_shell(camera.dev, "chmod_soundbin", "busybox chmod 0644 " + pcm_dest)
+                record["sound_bin_chmod"] = chmod_pcm
+                if chmod_pcm.get("exit_code") != 0:
+                    raise RuntimeError("chmod on " + pcm_dest + " failed: " + str(chmod_pcm.get("output")))
                 chmod = exec_ram_shell(camera.dev, "chmod_soundhook", "busybox chmod 700 " + spec.camera_dest)
                 record["soundhook_chmod"] = chmod
                 if chmod.get("exit_code") != 0:
                     raise RuntimeError("chmod on " + spec.camera_dest + " failed: " + str(chmod.get("output")))
-                scan = exec_ram_shell(camera.dev, "sound_scan", spec.camera_dest + " scan " + beep_name, timeout=120.0)
+                scan = exec_ram_shell(camera.dev, "sound_scan", spec.camera_dest + " scan " + beep_name, timeout=420.0)
                 record["sound_scan"] = scan
                 print("[a7c-beta] sound scan:\n" + str(scan.get("output", "")).strip(), flush=True)
                 patch_cmd = (
                     spec.camera_dest + " patch " + beep_name + " " + sound_rel_path + " " + pcm_dest
                 )
-                patched = exec_ram_shell(camera.dev, "sound_patch", patch_cmd, timeout=240.0)
+                patched = exec_ram_shell(camera.dev, "sound_patch", patch_cmd, timeout=480.0)
                 record["sound_patch"] = patched
                 print("[a7c-beta] sound patch:\n" + str(patched.get("output", "")).strip(), flush=True)
                 if patched.get("exit_code") != 0:
@@ -1337,12 +1354,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument(
         "--beep-name",
-        default="Dslr_Emnt_Shutter_Sha.bin",
+        default=("Dslr_Emnt_Shutter_Sha.bin,Dslr_Emnt_Shutter_Sha2.bin,Dslr_Emnt_Shutter_Sha3.bin,"
+                 "Dslr_Emnt_Shutter_Sha4.bin,Dslr_Emnt_Shutter_Ka.bin,Dslr_Emnt_10FPS_Kasha.bin,"
+                 "Dslr_Emnt_10FPS_Kasha2.bin,Dslr_Emnt_10FPS_Kasha3.bin,Dslr_Emnt_10FPS_Kasha4.bin"),
         help="Beep table row to rewrite (default: the shutter sound)",
     )
     ap.add_argument(
         "--sound-rel-path",
-        default="../../../tmp_bt/a7c.bin",
+        default="../../../tmp_bt/a.bin",
         help="Relative path written into the beep table (relative to /usr/share/avsystemsound/)",
     )
     ap.add_argument(

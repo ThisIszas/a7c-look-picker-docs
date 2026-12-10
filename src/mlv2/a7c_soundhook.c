@@ -1,4 +1,4 @@
-/* a7c_soundhook -- Sony ILCE-7C (FW 2.00) custom shutter sound: live beep-table patch.
+/* a7c_soundhook -- Sony ILCE-7C (FW 2.00) custom beep sound: live beep-table patch.
  *
  * Route A of the custom beep sound work (docs/V5.0-立项调查.md, section 14):
  *
@@ -9,19 +9,22 @@
  *       path = base_dir + row_name
  *
  *   where base_dir is the string "/usr/share/avsystemsound/" that the parser takes from
- *   the first line of beeplist.txt and keeps at SysSndData+9. The /usr tree is a read-only
+ *   the first line of beeplist.txt and keeps at SysSndData+9.  The /usr tree is a read-only
  *   ext2 image, so a custom sound can only be reached by rewriting row_name to a relative
- *   path that escapes /usr (for example "../../../tmp/a7c.bin").
+ *   path that escapes /usr (for example "../../../tmp_bt/a7c.bin").
  *
- *   This tool finds the row in the live process and rewrites that name. It also overwrites
+ *   This tool finds the row in the live process and rewrites that name.  It also overwrites
  *   the already-loaded PCM buffer when the sound was preloaded at init instead of being
  *   opened on demand, so both load paths are covered.
  *
  * Usage:
- *   a7c_soundhook scan  <beep_file_name> [orig_pcm_path]
- *   a7c_soundhook patch <beep_file_name> <new_rel_path> <new_pcm_file> [orig_pcm_path]
+ *   a7c_soundhook scan  <beep_name>[,<beep_name>...] [orig_pcm_path]
+ *   a7c_soundhook patch <beep_name>[,<beep_name>...] <new_rel_path> <new_pcm_file> [orig_pcm_path]
  *
- * Target: the single process whose comm is "im.elf". All writes happen with every im.elf
+ * beep_name may list several rows (comma separated): the shutter sound comes in a whole
+ * family (Sha, Sha2..4, Ka, 10FPS_Kasha..) and the camera picks one of them.
+ *
+ * Target: the single process whose comm is "im.elf".  All writes happen with every im.elf
  * thread stopped, are read back, and roll back on error.
  */
 #define _DEFAULT_SOURCE
@@ -39,10 +42,14 @@
 #define MAX_TIDS   512
 #define MAX_REGIONS 256
 #define MAX_HITS   64
+#define MAX_NAMES  16
 #define CHUNK      (64u * 1024u)
 #define OVERLAP    256u
 #define SIG_LEN    48u
 #define NAME_FIELD_MAX 128u
+#define SWEEP_MAX_PER_PROC (48ull * 1024ull * 1024ull)
+#define SWEEP_MAX_TOTAL   (400ull * 1024ull * 1024ull)
+#define MARKER "../../../tmp_bt/"
 
 static char proc_dir[32];
 static char proc_path_buf[64];
@@ -50,6 +57,7 @@ static pid_t tids[MAX_TIDS];
 static unsigned tid_count, attached;
 static unsigned char owned[MAX_TIDS], stopped[MAX_TIDS];
 static int mem_fd = -1;
+static pid_t target_pid;
 
 struct region { uint32_t lo, hi; };
 static struct region wr[MAX_REGIONS];
@@ -154,6 +162,7 @@ static int find_im(void) {
         if (!f) continue;
         if (fgets(comm, sizeof(comm), f) && !strcmp(comm, "im.elf\n")) {
             found++;
+            target_pid = (pid_t)id;
             snprintf(proc_dir, sizeof(proc_dir), "/proc/%ld", id);
         }
         fclose(f);
@@ -175,14 +184,16 @@ static int parse_maps_line(const char *line, uint32_t *lo, uint32_t *hi, char pe
     int k = 0;
     while (k < 4 && q[k] && q[k] != ' ') { perms[k] = q[k]; k++; }
     if (k < 4) return 0;
-    perms[4] = '\0';
+    perms[4] = 0;
     *lo = (uint32_t)v_lo;
     *hi = (uint32_t)v_hi;
     return 1;
 }
 
-static int collect_writable(void) {
-    FILE *f = fopen(proc_path("maps"), "r");
+static int collect_writable_pid(pid_t pid) {
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%ld/maps", (long)pid);
+    FILE *f = fopen(path, "r");
     char line[512], perms[5];
     uint32_t lo, hi;
     wr_count = 0;
@@ -199,6 +210,16 @@ static int collect_writable(void) {
     fclose(f);
     printf("REGIONS writable=%u\n", wr_count);
     return 0;
+}
+
+static int collect_writable(void) { return collect_writable_pid(target_pid); }
+
+static int open_mem_pid(pid_t pid) {
+    char path[64];
+    if (mem_fd >= 0) { close(mem_fd); mem_fd = -1; }
+    snprintf(path, sizeof(path), "/proc/%ld/mem", (long)pid);
+    mem_fd = open(path, O_RDONLY);
+    return mem_fd < 0 ? -1 : 0;
 }
 
 /* ---- scanning ---- */
@@ -261,27 +282,169 @@ static int read_file(const char *path, unsigned char **out, size_t *len) {
     return 0;
 }
 
-static void hexdump(const char *tag, uint32_t addr, const unsigned char *p, size_t n) {
-    printf("%s @%08x:", tag, addr);
-    for (size_t i = 0; i < n; i++) {
-        if (i && !(i % 16)) printf("\n    ");
-        printf(" %02x", p[i]);
+/* Print the stock sound directory so we know every candidate file. */
+static void list_dir(const char *path) {
+    DIR *d = opendir(path);
+    struct dirent *e;
+    if (!d) { printf("LIST %s unavailable\n", path); return; }
+    printf("LIST %s\n", path);
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        char full[320];
+        snprintf(full, sizeof(full), "%s/%s", path, e->d_name);
+        unsigned long sz = 0;
+        FILE *sf = fopen(full, "rb");
+        if (sf) {
+            if (!fseek(sf, 0, SEEK_END)) sz = (unsigned long)ftell(sf);
+            fclose(sf);
+        }
+        printf("FILE %-44s %lu\n", e->d_name, sz);
     }
-    printf("\n");
+    closedir(d);
+}
+
+/* Which other process still holds the string?  The sound receiver may keep its own copy. */
+static void sweep_all(const unsigned char *needle, size_t nlen) {
+    DIR *d = opendir("/proc");
+    struct dirent *e;
+    pid_t self = getpid();
+    unsigned procs = 0, with_hits = 0;
+    unsigned long long swept = 0;
+    char mline[512];
+    if (!d) return;
+    printf("SWEEP needle=[%.*s]\n", (int)(nlen > 40 ? 40 : nlen), (const char *)needle);
+    while ((e = readdir(d))) {
+        char *end;
+        long id = strtol(e->d_name, &end, 10);
+        if (!*e->d_name || *end || id <= 0 || (pid_t)id == self) continue;
+        char cpath[64], mpath[64];
+        snprintf(cpath, sizeof(cpath), "/proc/%ld/comm", id);
+        snprintf(mpath, sizeof(mpath), "/proc/%ld/maps", id);
+        FILE *cf = fopen(cpath, "r");
+        char comm[32] = {0};
+        if (cf) { if (!fgets(comm, sizeof(comm), cf)) comm[0] = 0; fclose(cf); }
+        FILE *mf = fopen(mpath, "r");
+        if (!mf) continue;
+        unsigned maps = 0;
+        while (fgets(mline, sizeof(mline), mf)) maps++;
+        fclose(mf);
+        /* Kernel threads have one mapping; real userspace processes have libraries. */
+        if (maps < 5) continue;
+        if (collect_writable_pid((pid_t)id)) continue;
+        if (!wr_count) continue;
+        {
+            unsigned long long wb = 0;
+            for (unsigned k = 0; k < wr_count; k++) wb += (unsigned long long)(wr[k].hi - wr[k].lo);
+            if (wb > SWEEP_MAX_PER_PROC) { wr_count = 0; continue; }
+            swept += wb;
+            if (swept > SWEEP_MAX_TOTAL) { closedir(d); printf("SWEEPTRUNC swept=%llu\n", swept); return; }
+        }
+        if (open_mem_pid((pid_t)id)) continue;
+        uint32_t hits[MAX_HITS];
+        unsigned n = 0;
+        find_all(needle, nlen, hits, MAX_HITS, &n, 1);
+        procs++;
+        if (n) {
+            with_hits++;
+            printf("SWEEPHIT pid=%ld comm=%s hits=%u", id, comm, n);
+            for (unsigned i = 0; i < n && i < 8; i++) printf(" %08x", hits[i]);
+            printf("\n");
+        }
+    }
+    closedir(d);
+    printf("SWEEPDONE procs=%u with_hits=%u\n", procs, with_hits);
+}
+
+static unsigned split_names(const char *spec, char out[][64]) {
+    unsigned n = 0;
+    const char *p = spec;
+    while (*p && n < MAX_NAMES) {
+        const char *c = p;
+        while (*c && *c != ',') c++;
+        size_t len = (size_t)(c - p);
+        if (len >= 64) len = 63;
+        memcpy(out[n], p, len);
+        out[n][len] = 0;
+        if (len) n++;
+        p = *c ? c + 1 : c;
+    }
+    return n;
+}
+
+/* One memory pass for every needle at once: the writable set of im.elf is huge,
+ * and scanning it once per beep name is what made the patch time out. */
+struct needle {
+    const unsigned char *p;
+    size_t n;
+    int need_nul;
+    uint32_t hits[MAX_HITS];
+    unsigned nhits;
+};
+
+static int find_multi(struct needle *nd, unsigned nnd) {
+    static unsigned char buf[CHUNK + OVERLAP];
+    unsigned char used[256];
+    memset(used, 0, sizeof(used));
+    for (unsigned k = 0; k < nnd; k++) used[nd[k].p[0]] = 1;
+    for (unsigned r = 0; r < wr_count; r++) {
+        uint32_t lo = wr[r].lo, hi = wr[r].hi;
+        size_t carry = 0;
+        uint32_t pos = lo;
+        while (pos < hi) {
+            size_t want = CHUNK;
+            if ((uint64_t)pos + want > hi) want = hi - pos;
+            if (want == 0) break;
+            ssize_t got = pread(mem_fd, buf + carry, want, (off_t)pos);
+            if (got <= 0) break;
+            size_t have = carry + (size_t)got;
+            for (size_t i = 0; i < have; i++) {
+                unsigned char c = buf[i];
+                if (!used[c]) continue;
+                for (unsigned k = 0; k < nnd; k++) {
+                    if (nd[k].p[0] != c) continue;
+                    if (nd[k].nhits >= MAX_HITS) continue;
+                    if (i + nd[k].n > have) continue;
+                    if (memcmp(buf + i, nd[k].p, nd[k].n)) continue;
+                    if (nd[k].need_nul) {
+                        if (i + nd[k].n >= have) continue;
+                        if (buf[i + nd[k].n]) continue;
+                    }
+                    nd[k].hits[nd[k].nhits++] = pos - (uint32_t)carry + (uint32_t)i;
+                }
+            }
+            carry = (have < OVERLAP) ? have : OVERLAP;
+            memmove(buf, buf + have - carry, carry);
+            pos += (uint32_t)got;
+        }
+    }
+    return 0;
+}
+
+/* The beep ID sits 8 bytes before the file name: the row is 160 bytes and the
+ * name lives at row+0x94, the ID at row+0x8c. */
+static uint32_t row_id(uint32_t name_addr) {
+    unsigned char b[4];
+    if (name_addr < 8) return 0;
+    if (readmem(name_addr - 8, b, 4)) return 0;
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
 }
 
 int main(int argc, char **argv) {
-    const char *mode, *beep_name;
+    const char *mode, *beep_spec;
     const char *new_rel = 0, *new_pcm = 0, *orig_pcm = 0;
-    char orig_pcm_buf[160];
+    char orig_pcm_buf[192];
+    char names[MAX_NAMES][64];
+    unsigned n_names;
     int do_patch = 0;
 
     if (argc < 3) {
-        fprintf(stderr, "usage: a7c_soundhook scan|patch <beep_file_name> [new_rel_path new_pcm_file] [orig_pcm_path]\n");
+        fprintf(stderr, "usage: a7c_soundhook scan|patch <beep_name[,beep_name...]> [new_rel_path new_pcm_file] [orig_pcm_path]\n");
         return 2;
     }
     mode = argv[1];
-    beep_name = argv[2];
+    beep_spec = argv[2];
+    n_names = split_names(beep_spec, names);
+    if (!n_names) { fprintf(stderr, "no beep name\n"); return 2; }
     if (!strcmp(mode, "patch")) {
         if (argc < 5) { fprintf(stderr, "patch needs <new_rel_path> <new_pcm_file>\n"); return 2; }
         do_patch = 1;
@@ -295,28 +458,51 @@ int main(int argc, char **argv) {
         return 2;
     }
     if (!orig_pcm) {
-        snprintf(orig_pcm_buf, sizeof(orig_pcm_buf), "/usr/share/avsystemsound/%s", beep_name);
+        snprintf(orig_pcm_buf, sizeof(orig_pcm_buf), "/usr/share/avsystemsound/%s", names[0]);
         orig_pcm = orig_pcm_buf;
-    }
-    if (do_patch && strlen(new_rel) > strlen(beep_name)) {
-        printf("ERROR new_rel_path too long (%u > %u)\n", (unsigned)strlen(new_rel), (unsigned)strlen(beep_name));
-        return 3;
     }
 
     if (find_im()) return 4;
     /* Read-only: every write goes through ptrace POKEDATA, never through this fd. */
-    mem_fd = open(proc_path("mem"), O_RDONLY);
-    if (mem_fd < 0) { printf("ERROR open mem: %s\n", strerror(errno)); return 5; }
+    if (open_mem_pid(target_pid)) { printf("ERROR open mem: %s\n", strerror(errno)); return 5; }
     if (collect_writable()) return 6;
 
-    uint32_t name_hits[MAX_HITS];
-    unsigned n_name = 0;
-    find_all((const unsigned char *)beep_name, strlen(beep_name), name_hits, MAX_HITS, &n_name, 1);
-    printf("NAME hits=%u target=%s\n", n_name, beep_name);
-    for (unsigned i = 0; i < n_name && i < MAX_HITS; i++) {
-        unsigned char ctx[64];
-        if (!readmem(name_hits[i] > 32 ? name_hits[i] - 32 : 0, ctx, sizeof(ctx))) memset(ctx, 0, sizeof(ctx));
-        hexdump("NAMECTX", name_hits[i] > 32 ? name_hits[i] - 32 : 0, ctx, sizeof(ctx));
+    static struct needle nd[MAX_NAMES + 2];
+    unsigned n_nd = 0;
+    for (unsigned i = 0; i < n_names; i++) {
+        nd[n_nd].p = (const unsigned char *)names[i];
+        nd[n_nd].n = strlen(names[i]);
+        nd[n_nd].need_nul = 1;
+        nd[n_nd].nhits = 0;
+        n_nd++;
+    }
+    nd[n_nd].p = (const unsigned char *)MARKER;
+    nd[n_nd].n = strlen(MARKER);
+    nd[n_nd].need_nul = 0;
+    nd[n_nd].nhits = 0;
+    unsigned marker_id = n_nd;
+    n_nd++;
+    find_multi(nd, n_nd);
+
+    unsigned n_total = 0;
+    for (unsigned i = 0; i < n_names; i++) {
+        printf("NAME %s hits=%u\n", names[i], nd[i].nhits);
+        n_total += nd[i].nhits;
+        for (unsigned h = 0; h < nd[i].nhits && h < MAX_HITS; h++) {
+            unsigned char s[160];
+            memset(s, 0, sizeof(s));
+            if (readmem(nd[i].hits[h], s, sizeof(s))) memset(s, 0, sizeof(s));
+            printf("ROWID  @%08x id=0x%04x\n", nd[i].hits[h], row_id(nd[i].hits[h]));
+            printf("NAMELIVE @%08x = [%s]\n", nd[i].hits[h], (const char *)s);
+        }
+    }
+    printf("MARKER hits=%u\n", nd[marker_id].nhits);
+    for (unsigned h = 0; h < nd[marker_id].nhits && h < MAX_HITS; h++) {
+        unsigned char s[160];
+        memset(s, 0, sizeof(s));
+        if (readmem(nd[marker_id].hits[h], s, sizeof(s))) memset(s, 0, sizeof(s));
+        printf("ROWID  @%08x id=0x%04x\n", nd[marker_id].hits[h], row_id(nd[marker_id].hits[h]));
+        printf("MARKLIVE @%08x = [%s]\n", nd[marker_id].hits[h], (const char *)s);
     }
 
     unsigned char *orig = 0;
@@ -335,8 +521,10 @@ int main(int argc, char **argv) {
     }
 
     if (!do_patch) {
-        printf("RESULT mode=scan name_hits=%u pcm_hits=%u\n", n_name, n_pcm);
-        return (n_name || n_pcm) ? 0 : 1;
+        list_dir("/usr/share/avsystemsound");
+        sweep_all((const unsigned char *)names[0], strlen(names[0]));
+        printf("RESULT mode=scan name_hits=%u pcm_hits=%u\n", n_total, n_pcm);
+        return (n_total || n_pcm) ? 0 : 1;
     }
 
     unsigned char *fresh = 0;
@@ -345,22 +533,47 @@ int main(int argc, char **argv) {
         printf("ERROR cannot read new pcm %s\n", new_pcm);
         return 7;
     }
-    if (have_orig && fresh_len > orig_len) {
-        printf("ERROR new pcm longer than original (%u > %u)\n", (unsigned)fresh_len, (unsigned)orig_len);
-        return 8;
+    if (have_orig && fresh_len > orig_len)
+        printf("WARN new pcm longer than original (%u > %u); the loaded-buffer patch needs <= that\n",
+               (unsigned)fresh_len, (unsigned)orig_len);
+    if (strlen(new_rel) > NAME_FIELD_MAX - 1) {
+        printf("ERROR new_rel_path too long\n");
+        return 3;
     }
 
     if (freeze()) return 9;
 
-    unsigned char saved_name[NAME_FIELD_MAX];
-    int wrote_name = 0, wrote_pcm = 0;
+    unsigned char saved[NAME_FIELD_MAX];
+    uint32_t saved_addr = 0;
+    int wrote_name = 0, wrote_pcm = 0, already = 0, missed = 0;
+    unsigned used_marker = 0;
     int result = 0;
 
-    if (n_name) {
-        uint32_t a = name_hits[0];
-        size_t keep = strlen(beep_name) + 1;
-        if (keep > sizeof(saved_name)) keep = sizeof(saved_name);
-        if (readmem(a, saved_name, keep)) { result = -11; goto done; }
+    for (unsigned i = 0; i < n_names && !result; i++) {
+        uint32_t a = 0;
+        if (nd[i].nhits) {
+            a = nd[i].hits[0];
+        } else if (nd[marker_id].nhits > used_marker) {
+            /* An earlier run already rewrote this row: take the next marker hit. */
+            a = nd[marker_id].hits[used_marker];
+            used_marker++;
+            already++;
+            printf("REPATCH %s @%08x\n", names[i], a);
+        } else {
+            missed++;
+            printf("MISS %s\n", names[i]);
+            continue;
+        }
+        size_t keep = strlen(names[i]) + 1;
+        if (keep > NAME_FIELD_MAX) keep = NAME_FIELD_MAX;
+        if (strlen(new_rel) + 1 > keep) {
+            missed++;
+            printf("SKIP %s field=%u too small for %u bytes\n", names[i],
+                   (unsigned)keep, (unsigned)(strlen(new_rel) + 1));
+            continue;
+        }
+        if (readmem(a, saved, keep)) { result = -11; goto done; }
+        saved_addr = a;
         unsigned char patch[NAME_FIELD_MAX];
         memset(patch, 0, sizeof(patch));
         size_t nl = strlen(new_rel);
@@ -369,13 +582,27 @@ int main(int argc, char **argv) {
         if (poke(a, patch, keep)) { result = -12; goto done; }
         unsigned char back[NAME_FIELD_MAX];
         if (readmem(a, back, keep) || memcmp(back, patch, keep)) { result = -13; goto done; }
-        wrote_name = 1;
-        printf("PATCHED name @%08x -> %s\n", a, new_rel);
-    } else {
-        printf("WARN no name row found\n");
+        wrote_name++;
+        printf("PATCHED %s @%08x -> %s\n", names[i], a, new_rel);
     }
 
-    if (have_orig && n_pcm) {
+    /* Every other marker hit is a row rewritten by an earlier run with an older path:
+     * rewrite them all so the table points at the current file. */
+    for (unsigned h = used_marker; h < nd[marker_id].nhits && h < MAX_HITS; h++) {
+        uint32_t a = nd[marker_id].hits[h];
+        unsigned char patch[NAME_FIELD_MAX];
+        memset(patch, 0, sizeof(patch));
+        size_t nl = strlen(new_rel);
+        memcpy(patch, new_rel, nl);
+        patch[nl] = 0;
+        if (poke(a, patch, nl + 1)) { result = -18; goto done; }
+        unsigned char back[NAME_FIELD_MAX];
+        if (readmem(a, back, nl + 1) || memcmp(back, patch, nl + 1)) { result = -19; goto done; }
+        already++;
+        printf("REWRITE @%08x -> %s\n", a, new_rel);
+    }
+
+    if (have_orig && n_pcm && fresh_len <= orig_len) {
         uint32_t a = pcm_hits[0];
         unsigned char *mix = (unsigned char *)calloc(1, orig_len);
         if (!mix) { result = -14; goto done; }
@@ -391,20 +618,16 @@ int main(int argc, char **argv) {
         if (bad) { result = -17; goto done; }
         wrote_pcm = 1;
         printf("PATCHED pcm @%08x len=%u\n", a, (unsigned)orig_len);
-    } else {
-        printf("WARN no loaded pcm buffer found\n");
     }
 
 done:
     if (result && wrote_name) {
-        uint32_t a = name_hits[0];
-        poke(a, saved_name, strlen(beep_name) + 1);
+        poke(saved_addr, saved, NAME_FIELD_MAX);
         printf("ROLLED BACK name\n");
     }
-    if (!result && !wrote_name) { result = -18; }
     resume();
-    printf("RESULT mode=patch name_hits=%u pcm_hits=%u name_patched=%d pcm_patched=%d result=%d\n",
-           n_name, n_pcm, wrote_name, wrote_pcm, result);
+    printf("RESULT mode=patch name_hits=%u pcm_hits=%u name_patched=%d already=%d missed=%d pcm_patched=%d result=%d\n",
+           n_total, n_pcm, wrote_name, already, missed, wrote_pcm, result);
     free(orig);
     free(fresh);
     return result ? 1 : 0;
