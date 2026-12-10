@@ -216,6 +216,7 @@ FLASH_AUTOEXEC_PATH = "/etc/autoexec.sh"
 FLASH_PRELOAD = "/etc/ld.so.preload"
 FLASH_PRELOAD_BACKUP = "/etc/ld.so.preload.orig"
 FLASH_HOOK_SO = "/etc/a6400-autoexec.so"
+FLASH_BEEPLIST = "/tmp/beeplist.txt"
 FLASH_AUTOEXEC_V50_SHA256 = "9a7683420db545d7526417d3ff8330ac70b717bfed0627c9e233cbc4d53b7bff"
 # Every boot entry this project has ever written to the camera. A mismatch
 # against this set means the camera carries an unknown entry and we refuse to
@@ -269,6 +270,30 @@ def exec_flash_probe(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
 
 def _sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+# The only unlink this tool may perform: the experimental custom beep list.
+FLASH_RM_RE = re.compile(r"^/tmp_bt/zvc_ctl rm /tmp/beeplist\.txt$")
+
+
+def exec_flash_rm(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
+    if not FLASH_RM_RE.fullmatch(cmd.strip()):
+        raise ValueError(f"Blocked flash unlink command (not whitelisted): {cmd!r}")
+    return _exec_framed_shell(dev, tag, cmd, timeout)
+
+
+# FileControl creates the beep list with mode 0111 (execute only, no read bit)
+# on the a7C vfat partition. The camera's sound subsystem may run as a
+# non-root user, so a no-read-bit file would fail to open for reading and the
+# experiment could not tell "mechanism not adopted" from "file unreadable".
+# This is the only chmod this tool may ever issue.
+FLASH_CHMOD_RE = re.compile(r"^busybox chmod 0644 /tmp/beeplist\.txt$")
+
+
+def exec_flash_chmod(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
+    if not FLASH_CHMOD_RE.fullmatch(cmd.strip()):
+        raise ValueError(f"Blocked flash chmod command (not whitelisted): {cmd!r}")
+    return _exec_framed_shell(dev, tag, cmd, timeout)
 
 
 def _flash_write(camera, dst: str, data: bytes) -> dict:
@@ -928,7 +953,13 @@ def _install_v50_chain(camera, dev, chain_payloads) -> dict:
     return out
 
 
-def run_session(mode: str, usb_backend: str, out_log: Path | None, pull_dir: Path) -> int:
+def run_session(
+    mode: str,
+    usb_backend: str,
+    out_log: Path | None,
+    pull_dir: Path,
+    beep_list_path: str = "",
+) -> int:
     payloads = load_and_verify_payloads()
     chain_payloads: list[tuple[PayloadSpec, bytes]] = []
     if mode == "install-v50-chain":
@@ -983,6 +1014,44 @@ def run_session(mode: str, usb_backend: str, out_log: Path | None, pull_dir: Pat
                 # The status dump must not depend on the framed shell: a wedged shell
                 # is exactly the state we most need the logs from.
                 record["status"] = _collect_status(camera)
+                return
+
+            if mode == "install-beep-list":
+                if not beep_list_path:
+                    raise RuntimeError("--beep-list <local file> is required for install-beep-list")
+                src = Path(beep_list_path)
+                if not src.is_file():
+                    raise RuntimeError(f"Beep list not found: {src}")
+                data = src.read_bytes()
+                if len(data) > 1024 * 1024:
+                    raise RuntimeError("Beep list is too large")
+                rec = _flash_write(camera, FLASH_BEEPLIST, data)
+                record["beep_list"] = {"source": str(src), **rec}
+                chm = exec_flash_chmod(camera.dev, "chmod_beeplist", "busybox chmod 0644 " + FLASH_BEEPLIST)
+                record["beep_list_chmod"] = chm
+                if chm.get("exit_code") != 0:
+                    raise RuntimeError("chmod on " + FLASH_BEEPLIST + " failed: " + str(chm.get("output")))
+                ls = exec_readonly_shell(camera.dev, "ls_beeplist", "ls -l " + FLASH_BEEPLIST + " 2>&1")
+                record["beep_list_ls"] = ls
+                print("[a7c-beta] " + ls.get("output", "").strip(), flush=True)
+                resp2, body2 = _pull_camera_file(camera, FLASH_BEEPLIST)
+                got2 = _sha256_hex(body2 or b"")
+                if got2 != _sha256_hex(data):
+                    raise RuntimeError("Beep list content changed after chmod: " + got2)
+                print(
+                    "[a7c-beta] Custom beep list written to " + FLASH_BEEPLIST + " (" + str(len(data)) + " B). "
+                    "Cold boot, then take a photo.",
+                    flush=True,
+                )
+                return
+
+            if mode == "remove-beep-list":
+                spec = next(s for s, _ in payloads if s.rel_src.endswith("zvc_ctl.elf"))
+                data = next(d for s, d in payloads if s.rel_src.endswith("zvc_ctl.elf"))
+                upload_and_verify_ram_file(camera, spec.camera_dest, data)
+                res = exec_flash_rm(camera.dev, "rm_beeplist", "/tmp_bt/zvc_ctl rm " + FLASH_BEEPLIST)
+                record["beep_list_removed"] = res
+                print("[a7c-beta] " + res["output"].strip(), flush=True)
                 return
 
             if mode == "inspect-bootchain":
@@ -1173,6 +1242,8 @@ def main(argv: list[str] | None = None) -> int:
             "install-v50-chain",
             "enable-boot-hook",
             "disable-boot-hook",
+            "install-beep-list",
+            "remove-beep-list",
         ),
         default="verify-local",
         help=(
@@ -1180,7 +1251,8 @@ def main(argv: list[str] | None = None) -> int:
             "deploy (pure RAM /tmp_bt), status, "
             "inspect-bootchain (read-only pull of the persistent boot chain), "
             "install-v50-chain / enable-boot-hook / disable-boot-hook "
-            "(PERSISTENT eMMC write, see DEPLOY_FOR_AGENT.md)"
+            "(PERSISTENT eMMC write, see DEPLOY_FOR_AGENT.md), "
+            "install-beep-list / remove-beep-list (experimental custom beep list)"
         ),
     )
     ap.add_argument(
@@ -1190,6 +1262,11 @@ def main(argv: list[str] | None = None) -> int:
         help="USB backend (default: libusb0 on Windows, auto on Linux/macOS)",
     )
     ap.add_argument("--log", default="", help="Optional path to save JSON audit log")
+    ap.add_argument(
+        "--beep-list",
+        default="",
+        help="Local beeplist.txt to upload with --mode install-beep-list",
+    )
     ap.add_argument(
         "--pull-dir",
         default="",
@@ -1205,7 +1282,7 @@ def main(argv: list[str] | None = None) -> int:
             else (BASE_DIR / "beta_logs" / f"a7c-beta-{args.mode}-{time.strftime('%Y%m%d-%H%M%S')}.json")
         )
     pull_dir = Path(args.pull_dir) if args.pull_dir else (BASE_DIR / "bootchain_dumps")
-    return run_session(args.mode, args.usb_backend, log_path, pull_dir)
+    return run_session(args.mode, args.usb_backend, log_path, pull_dir, args.beep_list)
 
 
 if __name__ == "__main__":
