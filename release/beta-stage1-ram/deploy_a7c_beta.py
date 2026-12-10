@@ -755,14 +755,22 @@ def _set_boot_hook(camera, dev, mode: str) -> dict:
     """
     out: dict = {"mode": mode}
 
-    resp, current = _pull_camera_file(camera, FLASH_PRELOAD)
+    # The preload file is normally empty, and an empty file is not always
+    # readable over FileControl, so the size comes from the shell and only a
+    # non-empty file is fetched over FileControl for the rollback copy.
+    size_res = exec_readonly_shell(dev, "preload_size", f"busybox wc -c < {FLASH_PRELOAD} 2>/dev/null")
+    words = size_res["output"].split()
+    current_size = int(words[0]) if words and words[0].isdigit() else -1
+    current = b""
+    if current_size > 0:
+        resp, current = _pull_camera_file(camera, FLASH_PRELOAD)
     out["preload_before"] = {
-        "status": resp,
+        "size": current_size,
         "bytes": len(current),
         "sha256": _sha256_hex(current) if current else None,
     }
     print(
-        f"[a7c-beta] current {FLASH_PRELOAD}: {len(current)} B "
+        f"[a7c-beta] current {FLASH_PRELOAD}: {current_size} B "
         f"sha256={out['preload_before']['sha256']}",
         flush=True,
     )
@@ -811,6 +819,11 @@ def _set_boot_hook(camera, dev, mode: str) -> dict:
     for dst, data in steps:
         print(f"[a7c-beta] FLASH WRITE {dst} ({len(data)} B)...", flush=True)
         out.setdefault("writes", []).append(_flash_write(camera, dst, data))
+
+    # Independent check over the shell channel.
+    chk = exec_readonly_shell(dev, "preload_check", f"busybox wc -c < {FLASH_PRELOAD} 2>/dev/null")
+    out["preload_after_size"] = chk["output"].strip()
+    print(f"[a7c-beta] {FLASH_PRELOAD} now holds {out['preload_after_size']}", flush=True)
 
     out["verified"] = True
     return out
@@ -992,6 +1005,25 @@ def run_session(mode: str, usb_backend: str, out_log: Path | None, pull_dir: Pat
                 uploads.append(upload_and_verify_ram_file(camera, spec.camera_dest, data))
             record["uploads"] = uploads
 
+            # The persistent flash writes must happen BEFORE the hook install:
+            # mlv2_guard install freezes and resumes ~194 im.elf threads, and
+            # the FileControl channel does not survive that freeze (the read
+            # right after the install fails with "Senser channel unusable").
+            if mode in ("enable-boot-hook", "disable-boot-hook"):
+                record["boot_hook"] = _set_boot_hook(camera, camera.dev, mode)
+                print(
+                    "[a7c-beta] Boot hook step complete. Cold boot (battery out 30 s) "
+                    "to see the effect.",
+                    flush=True,
+                )
+            if mode == "install-v50-chain":
+                record["v50_chain"] = _install_v50_chain(camera, camera.dev, chain_payloads)
+                print(
+                    "[a7c-beta] Persistent V5.0 boot chain installed. "
+                    "Pull the battery for 30 s and cold boot: the Mods tab comes back by itself.",
+                    flush=True,
+                )
+
             ch = exec_ram_shell(camera.dev, "chmod", "busybox chmod 700 /tmp_bt/mlv2_guard /tmp_bt/zvc_ctl")
             record["chmod"] = ch
             if ch["exit_code"] != 0:
@@ -1081,24 +1113,6 @@ def run_session(mode: str, usb_backend: str, out_log: Path | None, pull_dir: Pat
                 raise RuntimeError(f"im.elf PID changed during deploy! before={im_pid}, after={after_pids}")
             print(f"[a7c-beta] Post-deploy health PASS: im.elf PID={im_pid} alive & unchanged!", flush=True)
 
-            if mode in ("install-v50-chain", "enable-boot-hook", "disable-boot-hook"):
-                # The hook install just froze and resumed im.elf; give the
-                # camera's USB service a moment before the flash writes.
-                time.sleep(3.0)
-            if mode in ("enable-boot-hook", "disable-boot-hook"):
-                record["boot_hook"] = _set_boot_hook(camera, camera.dev, mode)
-                print(
-                    "[a7c-beta] Boot hook step complete. Cold boot (battery out 30 s) "
-                    "to see the effect.",
-                    flush=True,
-                )
-            if mode == "install-v50-chain":
-                record["v50_chain"] = _install_v50_chain(camera, camera.dev, chain_payloads)
-                print(
-                    "[a7c-beta] Persistent V5.0 boot chain installed. "
-                    "Pull the battery for 30 s and cold boot: the Mods tab comes back by itself.",
-                    flush=True,
-                )
         finally:
             if enabled:
                 try:
