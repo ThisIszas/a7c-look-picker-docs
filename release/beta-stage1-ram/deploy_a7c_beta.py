@@ -686,6 +686,10 @@ def _collect_status(camera) -> dict:
             'for p in /proc/[0-9]*; do c=$(busybox cat $p/comm 2>/dev/null); if busybox grep -q libObj.so $p/maps 2>/dev/null; then echo LIBOBJ $c; fi; done', timeout=90.0)
         out['snd_beep_sha'] = exec_readonly_shell(camera.dev, 'snd_beep_sha',
             'busybox sha256sum /tmp/beeplist.txt 2>&1', timeout=30.0)
+        out['snd_avbbc_log'] = exec_readonly_shell(camera.dev, 'snd_avbbc_log',
+            'busybox grep -r -i -l -e AvbbcFileReader -e beeplist -e CustomBeep /tmp /log /setting 2>&1', timeout=90.0)
+        out['snd_avbbc_grep'] = exec_readonly_shell(camera.dev, 'snd_avbbc_grep',
+            'busybox grep -r -i -h -e AvbbcFileReader -e beeplist -e CustomBeep /tmp /log 2>&1 | busybox head -60', timeout=90.0)
         for tag, path in (
             ("etc_autoexec_sh", "/etc/autoexec.sh"),
             ("zvc_boot_log", "/setting/zvc/zvc-boot.log"),
