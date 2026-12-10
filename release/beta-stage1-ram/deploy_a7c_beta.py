@@ -442,6 +442,19 @@ def _collect_status(camera) -> dict:
     except Exception as exc:
         out["shell_error"] = str(exc)
         print("[a7c-beta] Shell status unavailable: %s" % exc, flush=True)
+    try:
+        # Who owns /tmp_bt and when did the camera last boot: the tmpfs is
+        # mounted by the bluetooth stack, so a restart of it wipes everything
+        # that was deployed into it.
+        out["uptime"] = exec_readonly_shell(camera.dev, "uptime", "cat /proc/uptime")
+        out["bt_mount"] = exec_readonly_shell(camera.dev, "bt_mount", "cat /proc/mounts | grep tmp_bt")
+        out["bt_proc"] = exec_readonly_shell(camera.dev, "bt_proc", "ls -l /proc/*/exe 2>/dev/null | grep -i bt")
+        out["proc_dirs"] = exec_readonly_shell(camera.dev, "proc_dirs", "ls -ld /proc/[0-9]* 2>/dev/null")
+        out["dmesg_reboot"] = exec_readonly_shell(camera.dev, "dmesg_reboot", "dmesg 2>/dev/null | grep -i -E \"panic|watchdog|reboot|restart|reset\"")
+        out["ps_all"] = exec_readonly_shell(camera.dev, "ps_all", "ps 2>/dev/null")
+    except Exception as exc:
+        out["shell_error"] = str(exc)
+        print("[a7c-beta] Shell status unavailable: %s" % exc, flush=True)
     return out
 
 
