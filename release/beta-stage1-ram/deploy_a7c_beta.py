@@ -123,6 +123,13 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         expected_sha256="2737a87ff12e72cd8436384da0f1ed60081822b7fde71b9834fdf29b93c65e2e",
     ),
     PayloadSpec(
+        rel_src="payloads/02_mods/FocusBracket.mod",
+        camera_dest="/tmp_bt/mods/FocusBracket.mod",
+        mode="644",
+        expected_bytes=2160,
+        expected_sha256="c23847786ac2ea93d3804dd788fb40ef459243862ffa744ed0713980602181c9",
+    ),
+    PayloadSpec(
         rel_src="payloads/02_mods/LookPicker.mod",
         camera_dest="/tmp_bt/mods/LookPicker.mod",
         mode="644",

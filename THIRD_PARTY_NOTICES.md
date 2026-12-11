@@ -1,7 +1,7 @@
 # 致谢与第三方上游许可声明（Acknowledgements & Third-Party Notices）
 
 本项目得以落地，离不开开源相机逆向与微单插件社区诸多先行者的研究、工具与公开文档。
-以下完整列出本项目参考、研究或按原许可证封装调用的 **全部 7 个上游开源仓库**，致以诚挚感谢，并严格保留其原始版权与许可声明。
+以下完整列出本项目参考、研究或按原许可证封装调用的 **全部 8 个上游开源仓库**，致以诚挚感谢，并严格保留其原始版权与许可声明。
 
 ---
 
@@ -16,6 +16,7 @@
 | [`ma1co/Sony-PMCA-RE`](https://github.com/ma1co/Sony-PMCA-RE) | `a82f5baa` | **MIT** | 感谢开源索尼相机 USB 逆向基石项目 `Sony-PMCA-RE`。`release/beta-stage1-ram/vendor_usb/pmca/` 仅封装其纯 Python MIT USB 传输层并完整保留原许可。 |
 | [`nolan2628/ZVE10-Plugin`](https://github.com/nolan2628/ZVE10-Plugin) | `b5ebe44b` | **GPL-3.0** | 感谢其在 Cortex-A5 `softfp` / `GLIBC` ABI 门禁方面的工程经验参考（本项目的 `tools/verify_elf_abi.py` 为零依赖独立重写实现，未拷贝其 GPL-3.0 源码）。 |
 | [`PCIEARIA/A6400-Extra-Menu`](https://github.com/PCIEARIA/A6400-Extra-Menu) | `542bac01` | **PolyForm Noncommercial 1.0.0** | 感谢其在 BIONZ X 原生菜单与纯 RAM 注入领域的早期探索与经验总结。`Required Notice: Copyright 2026 A6400 Extra-Menu contributors.` |
+| a7c-focus-bracket（群内分享件，无公开仓库地址） | - | **MIT** | 感谢其 **α7C FW 2.00 真机验证**的机内对焦包围实现：InfraInput 按键注入（S1/S2 快门 + FOCUS_DRIVE_NEAR_FAR 带符号步进）、拍摄完成事件 0x202D0006 判定、5–30 张无人值守包围。本项目按 MIT 封装其状态机与后端（src/mods/focus_bracket/，含原 LICENSE 与 MIT 原件），并为 mlv2 框架重编为 softfp、无 libc、GOT 走 RLC1 重定位。 |
 
 ---
 
@@ -26,6 +27,7 @@
 1. **`bionz-x-research` (`mlv2` / SMOD v2 架构参考与衍生)**：`Copyright (c) 2026 ivica00` (MIT License)
 2. **`zvc_fl4.ko`（源自早期 MIT `ZV-E10-Custom-LUT` α7C 移植件）与 `zve10_senser.py` (`zv-e10-toolkit`)**：`Copyright (c) 2026 dino2048` (MIT License)
 3. **`Sony-PMCA-RE` (`pmca/` USB 通信层)**：`Copyright (c) 2015 ma1co` (MIT License)
+4. **`a7c-focus-bracket`（机内对焦包围状态机与 Sony FW 2.00 后端）**：`Copyright (c) 2026 a7c-focus-bracket contributors`、`Copyright (c) 2026 DevCrashDay` (MIT License)
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy
