@@ -26,6 +26,8 @@ struct fb_state {
     uint32_t seen;          /* last counter seen by the state machine       */
     uint32_t busy;          /* a bracket is running                         */
     uint32_t frames;        /* frames taken so far                          */
+    uint32_t sends;         /* key messages the camera accepted             */
+    uint32_t send_err;      /* key messages the camera refused              */
     uint32_t hooked;        /* the capture hook is installed               */
     uint32_t shots;         /* requested frame count                        */
     uint32_t step;          /* signed focus step (negative = near)          */

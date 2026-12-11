@@ -28,6 +28,7 @@ ARTIFACTS = [
     ("mlv2_guard", REL / "payloads/01_loader/mlv2_guard_compact.elf", "/tmp_bt/mlv2_guard", 0o700),
     ("LookPicker.mod", REL / "payloads/02_mods/LookPicker.mod", "/tmp_bt/mods/LookPicker.mod", 0o644),
     ("MenuTouchFull.mod", REL / "payloads/02_mods/MenuTouchFull.mod", "/tmp_bt/mods/MenuTouchFull.mod", 0o644),
+    ("FocusBracket.mod", REL / "payloads/02_mods/FocusBracket.mod", "/tmp_bt/mods/FocusBracket.mod", 0o644),
     ("zvc_fl4.ko", REL / "payloads/03_lut_kernel/zvc_fl4.ko", "/tmp_bt/zvc_fl4.ko", 0o644),
     ("zvc_ctl", REL / "payloads/03_lut_kernel/zvc_ctl.elf", "/tmp_bt/zvc_ctl", 0o700),
 ]
@@ -241,6 +242,7 @@ def main() -> int:
             "mlv2_guard": "@@SHA_GUARD@@",
             "LookPicker.mod": "@@SHA_LP@@",
             "MenuTouchFull.mod": "@@SHA_MT@@",
+            "FocusBracket.mod": "@@SHA_FB@@",
             "zvc_fl4.ko": "@@SHA_KO@@",
             "zvc_ctl": "@@SHA_CTL@@",
         }[name]

@@ -443,8 +443,33 @@ static void mtl_enc(uint16_t *h, uint32_t op, uint32_t imm16, uint32_t rd) {
     h[1] = (uint16_t)((((imm16 >> 8) & 7u) << 12) | (rd << 8) | (imm16 & 0xffu));
 }
 
+/* Is the hook site carrying one of our own trampolines? We install exactly
+ * "movw ip,#lo ; movt ip,#hi ; bx ip ; nop"; the firmware has no such sequence
+ * at this address, so a site that matches is one of ours. */
+static int mtl_is_ours(uint32_t site) {
+    uint32_t h0 = mtl_rd16(site);
+    uint32_t h2 = mtl_rd16(site + 4u);
+    uint32_t h4 = mtl_rd16(site + 8u);
+    uint32_t h5 = mtl_rd16(site + 10u);
+    if (h4 != 0x4760u || h5 != 0x46c0u) return 0;   /* bx ip ; nop */
+    /* MOVW (0xf240) and MOVT (0xf2c0) share the top byte 0xf2; they differ in
+     * bits 7..4 (0x40 against 0xc0). */
+    if ((h0 & 0xff00u) != 0xf200u) return 0;
+    if ((h0 & 0x00f0u) != 0x0040u) return 0;        /* movw ip,#imm */
+    if ((h2 & 0xff00u) != 0xf200u) return 0;
+    if ((h2 & 0x00f0u) != 0x00c0u) return 0;        /* movt ip,#imm */
+    return 1;
+}
+
 /* Put the jump in place. The twelve bytes of the original prologue are replaced by
- * "movw ip,#lo ; movt ip,#hi ; bx ip ; nop", so no code cave is needed. */
+ * "movw ip,#lo ; movt ip,#hi ; bx ip ; nop", so no code cave is needed.
+ *
+ * The site can already carry our trampoline: the core image was replaced on a
+ * running camera, so the previous core is still mapped and still owns the hook.
+ * The menu asks the *new* core for the artwork ids, and the new core answers
+ * them only when it owns the hook itself - otherwise the Mods tab loses its
+ * icon while it stays selectable. So a site that carries our own trampoline is
+ * taken over instead of refused. */
 static int mtl_install(uint32_t bias) {
     uint32_t base = REF_LIBOBJ_BASE + bias;
     uint32_t site = base + MTL_LOOKUP_OFF;
@@ -454,8 +479,11 @@ static int mtl_install(uint32_t bias) {
     static const uint8_t orig[12] = {0xf8u, 0xb5u, 0x00u, 0xafu, 0x0du, 0x46u,
                                      0x04u, 0x46u, 0xffu, 0xf7u, 0xe2u, 0xffu};
     if (ml_memcmp((const void *)site, orig, sizeof(orig)) != 0) {
-        mtl_note("mtl_orig", mtl_rd32(site));
-        return 0;
+        if (!mtl_is_ours(site)) {
+            mtl_note("mtl_orig", mtl_rd32(site));
+            return 0;
+        }
+        mtl_note("mtl_take", mtl_rd32(site));
     }
     if (ml_make_rwx(site, sizeof(orig)) < 0) {
         mtl_note("mtl_prot", site);

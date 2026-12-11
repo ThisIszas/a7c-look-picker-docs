@@ -85,7 +85,7 @@ class PayloadSpec:
     expected_sha256: str
 
 
-# Locked Stage 1 Beta manifest (total = 168,660 B = 164.7 KiB)
+# Locked Stage 1 Beta manifest (total = 171,772 B = 167.7 KiB)
 BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
     PayloadSpec(
         rel_src="payloads/01_loader/mlv2_guard_compact.elf",
@@ -105,8 +105,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/01_loader/core.bin",
         camera_dest="/tmp_bt/mlv2/core.bin",
         mode="644",
-        expected_bytes=15876,
-        expected_sha256="1fe053819837271dcccd1069b659e97000efcd6f95b18f0807c92b5a89bdb186",
+        expected_bytes=15976,
+        expected_sha256="ac0c5192e846f239f066fe0d40d713bddeb56990842906f9988e61e04131f028",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/a7c_soundhook_compact.elf",
@@ -126,8 +126,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/02_mods/FocusBracket.mod",
         camera_dest="/tmp_bt/mods/FocusBracket.mod",
         mode="644",
-        expected_bytes=2160,
-        expected_sha256="c23847786ac2ea93d3804dd788fb40ef459243862ffa744ed0713980602181c9",
+        expected_bytes=3012,
+        expected_sha256="4b4eaa6b2b841ad0a610d652174c66e91baa6fd1f3938c863e70ce8ad5d80793",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/LookPicker.mod",
@@ -161,22 +161,22 @@ CHAIN_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/01_loader/a7c-v50.tar",
         camera_dest="/tmp_bt/a7c-v50.tar",
         mode="644",
-        expected_bytes=163840,
-        expected_sha256="2f5dddefb9fb1d25350419b87e89dda3c7af77c91deac35224e26a6e431d17d1",
+        expected_bytes=174080,
+        expected_sha256="263989f0b3f99cc4c437a125e1207ec7428008da062c289d981529af190f549f",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/a7c-v50-start.sh",
         camera_dest="/tmp_bt/a7c-v50-start.sh",
         mode="644",
         expected_bytes=5129,
-        expected_sha256="5002d419d5ca5cbeb38e1209784cb8d304b4bd6a7ce71901e92605c5aaa8476b",
+        expected_sha256="c397633251fce8f688e5b05265ae8dfdfba7f5be39065507f19d4aa74279654b",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/autoexec.v50.sh",
         camera_dest="/tmp_bt/autoexec.v50.sh",
         mode="644",
         expected_bytes=962,
-        expected_sha256="9a7683420db545d7526417d3ff8330ac70b717bfed0627c9e233cbc4d53b7bff",
+        expected_sha256="32577de7e21280aa8d7e5029091a169c2482e9d3169898ce292ac1a60bf5cefe",
     ),
 )
 
@@ -643,8 +643,10 @@ def _collect_status(camera) -> dict:
         # survives the battery pull that a freeze needs.
         ("shutter_sound_log", "/tmp_bt/mods/shutter_sound.log"),
         ("shutter_sound_log_keep", "/tmp/a7c_shutter.log"),
-        # The focus bracket worker writes its trace here (persistent vfat).
+        # The focus bracket worker writes its trace to the RAM tmpfs first
+        # (the vfat /tmp can be full) and to the persistent partition second.
         ("focus_bracket_log", "/tmp/a7c_fb.log"),
+        ("focus_bracket_log_ram", "/tmp_bt/a7c_fb.log"),
     ):
         out[tag] = _read_camera_file(camera, path)
         print("[a7c-beta] %s (%s, %d B):" % (tag, path, out[tag].get("bytes", 0)), flush=True)

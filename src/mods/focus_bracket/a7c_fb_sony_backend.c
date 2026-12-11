@@ -182,6 +182,51 @@ void fb_backend_uninstall(void)
     FB->hooked = 0;
 }
 
+/* --- trace helpers (no libc) ---------------------------------------------
+ *
+ * The trace goes to the RAM tmpfs first. /tmp is a vfat partition on the camera
+ * and it can be nearly full: an earlier run created the log file there but the
+ * write did not fit, so the file stayed empty and the run looked silent. The
+ * tmpfs copy is the primary one, the vfat copy is the fallback. */
+#define FB_LOG_RAM   "/tmp_bt/a7c_fb.log"
+#define FB_LOG_FLASH "/tmp/a7c_fb.log"
+
+static uint32_t fb_u32_str(uint32_t v, char *out)
+{
+    char tmp[12];
+    uint32_t n = 0, i = 0;
+    if (!v) { out[0] = '0'; return 1u; }
+    while (v) {
+        /* Divide by ten without a division helper: the SMOD build rejects
+         * __aeabi_uidivmod, so multiply by the reciprocal instead. */
+        uint32_t q = (uint32_t)(((uint64_t)v * 0xCCCCCCCDull) >> 32);
+        uint32_t r = v - q * 10u;
+        tmp[n++] = (char)('0' + r);
+        v = q;
+    }
+    while (n) out[i++] = tmp[--n];
+    return i;
+}
+
+static void fb_log_write(const char *text, uint32_t len)
+{
+    long fd;
+    fd = sys3(5, (long)FB_LOG_RAM, 0x441, 0666);   /* O_WRONLY|O_CREAT|O_APPEND */
+    if (fd >= 0) { sys3(4, fd, (long)text, (long)len); sys3(6, fd, 0, 0); }
+    fd = sys3(5, (long)FB_LOG_FLASH, 0x441, 0666);
+    if (fd >= 0) { sys3(4, fd, (long)text, (long)len); sys3(6, fd, 0, 0); }
+}
+
+static void fb_log_num(const char *tag, uint32_t v)
+{
+    char buf[96];
+    uint32_t i = 0;
+    while (tag[i] && i < 48u) { buf[i] = tag[i]; i++; }
+    if (i < 90u) { buf[i++] = '='; i += fb_u32_str(v, buf + i); }
+    if (i < 94u) buf[i++] = '\n';
+    fb_log_write(buf, i);
+}
+
 static int sony_send_key(uint32_t key, uint32_t status, uint32_t ex_info, void *ctx)
 {
     int (*valloc)(uint32_t, void **, uint32_t, uint32_t);
@@ -194,9 +239,17 @@ static int sony_send_key(uint32_t key, uint32_t status, uint32_t ex_info, void *
              *(volatile uint32_t *)(uintptr_t)FB->got_valloc;
     snd = (int (*)(uint32_t, void *))
           *(volatile uint32_t *)(uintptr_t)FB->got_snd;
-    if (!valloc || !snd) return -1;
+    if (!valloc || !snd) {
+        FB->send_err = FB->send_err + 1u;
+        fb_log_num("fb_no_got", 0u);
+        return -1;
+    }
     rc = valloc(QID_INFRA, &msg, 16u, 100);
-    if (rc != 0 || !msg) return -2;
+    if (rc != 0 || !msg) {
+        FB->send_err = FB->send_err + 1u;
+        fb_log_num("fb_valloc_err", (uint32_t)rc);
+        return -2;
+    }
     {
         uint32_t *w = (uint32_t *)msg;
         w[0] = key;
@@ -205,7 +258,14 @@ static int sony_send_key(uint32_t key, uint32_t status, uint32_t ex_info, void *
         w[3] = ex_info;
         __asm__ volatile("dsb" ::: "memory");
     }
-    return snd(QID_INFRA, msg);
+    rc = snd(QID_INFRA, msg);
+    if (rc) {
+        FB->send_err = FB->send_err + 1u;
+        fb_log_num("fb_snd_err", (uint32_t)rc);
+    } else {
+        FB->sends = FB->sends + 1u;
+    }
+    return rc;
 }
 
 static void sony_sleep(uint32_t ms, void *ctx)
@@ -224,24 +284,37 @@ static void fb_status(const char *text)
     FB->status[i] = 0;
 }
 
+/* The Mods page shows this text: "done/total" while the bracket runs. */
+static void fb_status_count(const char *text, uint32_t done, uint32_t total)
+{
+    char buf[72];
+    uint32_t i = 0;
+    while (text[i] && i < 40u) { buf[i] = text[i]; i++; }
+    buf[i++] = ' ';
+    i += fb_u32_str(done, buf + i);
+    buf[i++] = '/';
+    i += fb_u32_str(total, buf + i);
+    buf[i] = 0;
+    fb_status(buf);
+}
+
 static void sony_log(const char *line, void *ctx)
 {
-    long fd;
+    char buf[128];
+    uint32_t i = 0;
     (void)ctx;
     /* "bracket: frame done" -> the frame counter shown in the Mods page. */
     if (fb_streq(line, "bracket: frame done")) {
         FB->frames = FB->frames + 1u;
-        fb_status("包围中");
+        fb_status_count("包围", FB->frames, FB->shots);
     } else if (fb_streq(line, "bracket: start")) {
         fb_status("包围开始");
     } else if (fb_streq(line, "bracket: end")) {
-        fb_status("包围结束");
+        fb_status_count("完成", FB->frames, FB->shots);
     }
-    fd = sys3(5, (long)"/tmp/a7c_fb.log", 0x441, 0666);
-    if (fd < 0) return;
-    while (*line) { sys3(4, fd, (long)line, 1); line++; }
-    sys3(4, fd, (long)"\n", 1);
-    sys3(6, fd, 0, 0);
+    while (line[i] && i < 120u) { buf[i] = line[i]; i++; }
+    buf[i++] = '\n';
+    fb_log_write(buf, i);
 }
 
 /* The callbacks are stored in the mod's bss and filled here: a const host in
@@ -271,9 +344,19 @@ void *fb_worker(void *arg)
     FB->frames = 0;
     FB->caps = 0;
     FB->seen = 0;
+    FB->sends = 0;
+    FB->send_err = 0;
+    fb_log_num("fb_shots", (uint32_t)p.shots);
+    fb_log_num("fb_step", (uint32_t)p.step);
+    fb_log_num("fb_delay", (uint32_t)p.delay_ms);
     a7c_fb_run(&p, fb_host());
     FB->busy = 0;
-    fb_status("空闲");
+    fb_log_num("fb_frames", FB->frames);
+    fb_log_num("fb_caps", FB->caps);
+    fb_log_num("fb_sends", FB->sends);
+    fb_log_num("fb_send_err", FB->send_err);
+    if (FB->frames) fb_status_count("完成", FB->frames, FB->shots);
+    else fb_status("空闲");
     return 0;
 }
 
@@ -286,14 +369,25 @@ int fb_backend_start(int shots, int step, int delay_ms)
 
     if (FB->busy) return -1;
     rc = fb_backend_install();
-    if (rc) return rc;
+    if (rc) {
+        fb_log_num("fb_install_err", (uint32_t)(-rc));
+        return rc;
+    }
     FB->shots = (uint32_t)shots;
     FB->step = (uint32_t)step;
     FB->delay_ms = (uint32_t)delay_ms;
     FB->busy = 1;
     pthread_create = (int (*)(uint32_t *, const void *, void *(*)(void *), void *))
                      *(volatile uint32_t *)(uintptr_t)FB->got_pthread;
-    if (!pthread_create) { FB->busy = 0; return -3; }
-    if (pthread_create(&th, 0, fb_worker, 0)) { FB->busy = 0; return -4; }
+    if (!pthread_create) {
+        FB->busy = 0;
+        fb_log_num("fb_no_pthread", 0u);
+        return -3;
+    }
+    if (pthread_create(&th, 0, fb_worker, 0)) {
+        FB->busy = 0;
+        fb_log_num("fb_thread_err", 0u);
+        return -4;
+    }
     return 0;
 }
