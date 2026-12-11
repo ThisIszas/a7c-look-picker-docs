@@ -121,6 +121,10 @@ static int zvc_put(const char *src, const char *dst) {
     int n = 0;
     while (dst[n] && n < 200) { n++; }
     if (n <= 0 || n > 200) return -1;
+    /* The destination path has to be copied into the buffer first: only the
+     * suffix was written before, so the path that was opened was whatever the
+     * stack happened to hold. */
+    for (int i = 0; i < n; i++) tmp[i] = dst[i];
     for (int i = 0; i < 4; i++) tmp[n + i] = ".tmp"[i];
     tmp[n + 4] = 0;
 
