@@ -94,8 +94,9 @@
 #define BIZ_SET_PANEL_SLOPE 0x00037ca9u
 #define BIZ_SET_PANEL_LRMIX 0x00037e75u
 #define BIZ_GET_PANEL_LRMIX 0x00037f65u
-#define BIZ_SET_PANEL_OUT 0x00037349u
-/* setDisplayQuality (0x010e) FREEZES the camera on the a7C: the log stops
+/* setPanelOut (0x0100) is the third landmine: byte 9 of 1 or 2 makes the
+ * display service stop answering and a byte 9 of 7 kills the camera. It is
+ * deliberately not referenced anywhere. getPanelOut stays: it only reads. *//* setDisplayQuality (0x010e) FREEZES the camera on the a7C: the log stops
  * inside the call itself. It is deliberately not referenced anywhere. */
 
 #define SC_VDFCH_SIZE   40u
@@ -128,7 +129,6 @@
 #define SC_K_SLOPE  2u
 #define SC_K_LRMIX  3u
 #define SC_K_BASE   4u
-#define SC_K_OUT    5u
 
 struct sc_variant {
     uint32_t kind;
@@ -163,36 +163,28 @@ struct sc_variant {
  * payload bytes are swept around the value the panel out read back,
  * which is 1, 0, 0.
  */
-static const struct sc_variant SC_VARIANTS[24] = {
+static const struct sc_variant SC_VARIANTS[18] = {
     /* control group: the channel that dropped it before */
     { SC_K_BRIGHT, 42u, 0x02u, 0x02u, 0x00000000u },
-    /* the brightness steps the service accepts (1..3) */
+    /* the brightness levels the service accepts (1..3) */
     { SC_K_BRIGHT, 41u, 0x03u, 0x03u, 0x00000000u },
     { SC_K_BRIGHT, 41u, 0x02u, 0x02u, 0x00000000u },
     { SC_K_BRIGHT, 41u, 0x01u, 0x01u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x04u, 0x04u, 0x00000000u },
-    /* the panel colour index, both targets at the same value */
-    { SC_K_COLOR, 41u, 0x00u, 0x00u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x01u, 0x01u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x02u, 0x02u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x03u, 0x02u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x01u, 0x03u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x03u, 0x06u, 0x00000000u },
+    /* the colour presets, the same 1..3 domain */
     { SC_K_COLOR, 41u, 0x03u, 0x03u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x04u, 0x04u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x05u, 0x05u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x06u, 0x06u, 0x00000000u },
-    /* the mix, the one write the service took before */
+    { SC_K_COLOR, 41u, 0x02u, 0x02u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x01u, 0x01u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x03u, 0x02u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x01u, 0x03u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x03u, 0x07u, 0x00000000u },
+    /* the brightness slope */
+    { SC_K_SLOPE, 41u, 0x40u, 0x40u, 0x00000000u },
+    { SC_K_SLOPE, 41u, 0x00u, 0x00u, 0x00000000u },
+    { SC_K_SLOPE, 41u, 0x20u, 0x20u, 0x00000000u },
     { SC_K_LRMIX, 41u, 0xffu, 0x00u, 0x00000000u },
-    /* the panel out command: byte 8 is the on/off flag and byte 9
-     * is the candidate colour temperature */
-    { SC_K_OUT, 41u, 0x01u, 0x00u, 0x00000000u },
-    { SC_K_OUT, 41u, 0x01u, 0x01u, 0x00000000u },
-    { SC_K_OUT, 41u, 0x01u, 0x02u, 0x00000000u },
-    { SC_K_OUT, 41u, 0x01u, 0x03u, 0x00000000u },
-    { SC_K_OUT, 41u, 0x01u, 0x04u, 0x00000000u },
-    { SC_K_OUT, 41u, 0x01u, 0x05u, 0x00000000u },
-    { SC_K_OUT, 41u, 0x01u, 0x06u, 0x00000000u },
-    { SC_K_OUT, 41u, 0x01u, 0x07u, 0x00000000u },
-    { SC_K_OUT, 41u, 0x01u, 0x00u, 0x00000001u },
-    { SC_K_OUT, 41u, 0x01u, 0x00u, 0x00000002u },
     { SC_K_BASE, 41u, 0x00u, 0x00u, 0x00000000u },
 };
 #define SC_NVARIANTS (sizeof(SC_VARIANTS) / sizeof(SC_VARIANTS[0]))
@@ -624,16 +616,6 @@ static void sc_build_set_pair(uint8_t *b, uint32_t a, uint32_t b2)
     b[9] = (uint8_t)b2;
 }
 
-/* The panel out command takes three payload bytes, the display quality
- * command only looks at the first one. */
-static void sc_build_set_triple(uint8_t *b, uint32_t a, uint32_t b2, uint32_t c)
-{
-    sc_zero(b, SC_LEN_SET_PAIR);
-    b[8] = (uint8_t)a;
-    b[9] = (uint8_t)b2;
-    b[10] = (uint8_t)c;
-}
-
 /* ---- the VdfCh session ------------------------------------------------ */
 typedef void (*sc_ctor_fn)(void *self, unsigned cid);
 typedef void (*sc_dtor_fn)(void *self);
@@ -671,7 +653,6 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
     sc_set_pair_fn set_color = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_COLOR);
     sc_set_pair_fn set_bright = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_BRIGHTNESS);
     sc_set_pair_fn set_slope = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_SLOPE);
-    sc_set_pair_fn set_out = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_OUT);
 
     sc_zero(vg, SC_VDFCH_SIZE);
     sc_zero(vs, SC_VDFCH_SIZE);
@@ -745,9 +726,7 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
     } else if (v->kind == SC_K_LRMIX) {
         sc_build_set_lrmix(setbuf, v->a, v->b, v->c);
         SC->rc_set = (uint32_t)set_lrmix(vs, setbuf);
-    } else if (v->kind == SC_K_OUT) {
-        sc_build_set_triple(setbuf, v->a, v->b, v->c);
-        SC->rc_set = (uint32_t)set_out(vs, setbuf);
+} else if (v->kind == 98u) {
 } else if (v->kind == 99u) {
     } else if (v->kind == SC_K_BASE) {
         /* Nothing new: the restore above already put everything back. */
