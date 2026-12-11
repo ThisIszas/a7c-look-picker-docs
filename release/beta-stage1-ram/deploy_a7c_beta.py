@@ -821,6 +821,40 @@ def _collect_live_preflight(dev) -> dict[str, dict]:
     return out
 
 
+# Strict whitelist: read-only pull of the display libraries needed for
+# screen-colour RE. libBizFw.so holds VdfCh::setPanelColor,
+# viewCalibration.so holds the panel-colour calibration data.
+COLOR_LIB_PATHS = (
+    ("libBizFw.so", "/usr/lib/libBizFw.so"),
+    ("viewCalibration.so", "/usr/lib/viewCalibration.so"),
+    ("libBizFw2.so", "/usr/lib/libBizFw2.so"),
+    ("viewEvfAdjustment_D.so", "/usr/lib/viewEvfAdjustment_D.so"),
+)
+
+
+def _pull_color_libs(camera, pull_dir: Path) -> dict:
+    """Read-only pull of the display libraries for offline RE."""
+    out: dict = {"pull_dir": str(pull_dir)}
+    pull_dir.mkdir(parents=True, exist_ok=True)
+    for name, path in COLOR_LIB_PATHS:
+        entry: dict = {"path": path}
+        try:
+            resp, body = _pull_camera_file(camera, path)
+        except Exception as exc:
+            entry["error"] = str(exc)
+            out[name] = entry
+            continue
+        entry["status"] = resp
+        entry["bytes"] = len(body)
+        if body:
+            entry["sha256"] = _sha256_hex(body)
+            target = pull_dir / name
+            target.write_bytes(body)
+            entry["saved_as"] = str(target)
+        out[name] = entry
+        print(f"[a7c-beta] pulled {path}: status={resp} bytes={len(body)}", flush=True)
+    return out
+
 def _dump_bootchain(camera, pull_dir: Path) -> dict:
     """Read-only pull of the camera's persistent boot chain for offline analysis."""
     out: dict = {"pull_dir": str(pull_dir)}
@@ -1228,6 +1262,19 @@ def run_session(
                 record["stale_removed"] = removed
                 return
 
+            if mode == "pull-color-libs":
+                record["color_libs"] = _pull_color_libs(camera, pull_dir)
+                try:
+                    record["usr_lib_ls"] = exec_readonly_shell(
+                        camera.dev,
+                        "usr_lib_ls",
+                        "busybox ls -la /usr/lib 2>&1",
+                        timeout=45.0,
+                    )
+                except Exception as exc:
+                    record["usr_lib_ls"] = {"error": str(exc)}
+                return
+
             if mode == "inspect-bootchain":
                 record["bootchain"] = _dump_bootchain(camera, pull_dir)
                 try:
@@ -1421,6 +1468,7 @@ def main(argv: list[str] | None = None) -> int:
             "deploy",
             "status",
             "inspect-bootchain",
+            "pull-color-libs",
             "clean-tmp-stale",
             "install-v50-chain",
             "enable-boot-hook",
@@ -1434,6 +1482,7 @@ def main(argv: list[str] | None = None) -> int:
             "verify-local (offline), check-only (read-only camera check), "
             "deploy (pure RAM /tmp_bt), status, "
             "inspect-bootchain (read-only pull of the persistent boot chain), "
+            "pull-color-libs (read-only pull of the display libraries for screen-colour RE), "
             "clean-tmp-stale (remove the three spent one-shot bundles from /tmp), "
             "install-v50-chain / enable-boot-hook / disable-boot-hook "
             "(PERSISTENT eMMC write, see DEPLOY_FOR_AGENT.md), "
