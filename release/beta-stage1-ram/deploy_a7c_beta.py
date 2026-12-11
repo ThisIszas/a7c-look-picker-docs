@@ -258,6 +258,8 @@ FLASH_AUTOEXEC_KNOWN_SHA256 = (
     "6c4c7b4bf81edce5e1dedb0a5c07e5dad8601a2c606b8b22275afa90789d61a9",  # V5.0 entry (rev 10, ScreenCal sweep: colour first, brightness steps, panel out and display quality)
     "023a62834e551b14b6437e2ce9972d5aac481de719318b55f0de98d7e3c58a54",  # V5.0 entry (rev 11, ScreenCal with the auto cycle worker; the display quality command is gone)
     "1b2e60006d4394f4fdb677fbfd38e8d70897c0f659fd3449f1ce5c55ddf7486e",  # V5.0 entry (rev 12, ScreenCal with the safe table only; the panel out command is gone too)
+    "7c3407d280931b8e598be883fd2f356a3ce71344a1c630430ce3ae73786c816d",  # V5.0 entry (rev 13, the colour sweep round; byte identical to commit 44aa245)
+    "c8b14ce4ee685099bba5ac8dad1d06d5c011792258d2b464828db32ae2b7452d",  # V5.0 entry (rev 14, ScreenCal as a brightness control; byte identical to commit bfde64e)
 )
 FLASH_V50_TAR_SHA256 = "58cfa0aefbb1ed5428a452e7865b16104dfaad5fd9c7bc5ab82ce23cbd74b833"
 FLASH_V50_START_SHA256 = "68cb7c9152526789355346343d3cd5cdcec3dfa626181ff0f10c45b6ca09e2ed"
