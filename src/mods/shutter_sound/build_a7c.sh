@@ -22,7 +22,7 @@ common=(-mthumb "${abi[@]}" -Os -ffreestanding -fno-builtin -nostdlib
 
 # viewUnified2.so + 0x47ca2c (reference base 0x155e6000) and its original 8 bytes.
 HOOK_TARGET=0x15a62a2c
-ORIG_BYTES=2de9f041054600af14200021
+ORIG_BYTES=2de9f041054600af142004f5
 LAYOUT="$D/reference_layout_ilce7c.txt"
 LD_SCRIPT="$ROOT/src/mlv2/mod_v2.ld"
 

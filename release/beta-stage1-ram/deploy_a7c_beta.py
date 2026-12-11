@@ -119,8 +119,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/02_mods/ShutterSound.mod",
         camera_dest="/tmp_bt/mods/ShutterSound.mod",
         mode="644",
-        expected_bytes=460,
-        expected_sha256="c02d592c4a5caf67bfa5d0526bcf401255b931fd46e637a5640f01a671356c94",
+        expected_bytes=468,
+        expected_sha256="2e4bdadf906de6dd0afe1c70f989b215cee874a1e2645ad38a7da4aaadf21434",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/MenuTouchFull.mod",
@@ -1201,8 +1201,16 @@ def run_session(
             fnv_core = exec_ram_shell(camera.dev, "fnv_core", "/tmp_bt/mlv2_guard fnv /tmp_bt/mlv2/core.bin")
             fnv_lp = exec_ram_shell(camera.dev, "fnv_lp", "/tmp_bt/mlv2_guard fnv /tmp_bt/mods/LookPicker.mod")
             record["fnv_smoke"] = {"core": fnv_core, "look_picker": fnv_lp}
-            exp_core_fnv = f"FNV size={len(payloads[2][1])} fnv={fnv1a_32(payloads[2][1]):08x}"
-            exp_lp_fnv = f"FNV size={len(payloads[4][1])} fnv={fnv1a_32(payloads[4][1]):08x}"
+            def _payload_bytes(rel: str) -> bytes:
+                for spec, blob in payloads:
+                    if spec.rel_src == rel:
+                        return blob
+                raise RuntimeError("payload not found: " + rel)
+
+            core_bytes = _payload_bytes("payloads/01_loader/core.bin")
+            lp_bytes = _payload_bytes("payloads/02_mods/LookPicker.mod")
+            exp_core_fnv = f"FNV size={len(core_bytes)} fnv={fnv1a_32(core_bytes):08x}"
+            exp_lp_fnv = f"FNV size={len(lp_bytes)} fnv={fnv1a_32(lp_bytes):08x}"
             if fnv_core["exit_code"] != 0 or exp_core_fnv not in fnv_core["output"]:
                 raise RuntimeError(f"mlv2_guard fnv core smoke failed: {fnv_core}")
             if fnv_lp["exit_code"] != 0 or exp_lp_fnv not in fnv_lp["output"]:
