@@ -81,7 +81,6 @@
 
 /* ---- libBizFw.so entry points (ELF vaddr, Thumb bit included) ---------- */
 #define BIZ_CMP_OUT_CTOR    0x0003727du
-#define BIZ_CMP_LRMIX_CTOR  0x00037247u
 #define BIZ_CMP_COLOR_CTOR  0x00036c1du
 #define BIZ_CMP_BRIGHT_CTOR 0x00036c03u
 #define BIZ_VDFCH_CTOR      0x00037321u
@@ -89,11 +88,7 @@
 #define BIZ_GET_PANEL_OUT   0x00037431u
 #define BIZ_GET_PANEL_COLOR 0x00037ad1u
 #define BIZ_GET_PANEL_BRIGHTNESS 0x00037901u
-#define BIZ_SET_PANEL_COLOR 0x000379edu
 #define BIZ_SET_PANEL_BRIGHTNESS 0x00037819u
-#define BIZ_SET_PANEL_SLOPE 0x00037ca9u
-#define BIZ_SET_PANEL_LRMIX 0x00037e75u
-#define BIZ_GET_PANEL_LRMIX 0x00037f65u
 /* setPanelOut (0x0100) is the third landmine: byte 9 of 1 or 2 makes the
  * display service stop answering and a byte 9 of 7 kills the camera. It is
  * deliberately not referenced anywhere. getPanelOut stays: it only reads. *//* setDisplayQuality (0x010e) FREEZES the camera on the a7C: the log stops
@@ -108,13 +103,8 @@
 #define SC_MID_GET_BRIGHT    0x0107u
 #define SC_MID_GET_COLOR     0x0109u
 #define SC_MID_GET_OUT       0x010bu
-#define SC_MID_SET_SLOPE     0x010du
-#define SC_MID_SET_LRMIX     0x0110u
-#define SC_MID_GET_LRMIX     0x0112u
-#define SC_LEN_SET_LRMIX     20u
 #define SC_LEN_SET_PAIR      16u
 #define SC_LEN_CMP_OUT       20u
-#define SC_LEN_CMP_LRMIX     16u
 #define SC_LEN_CMP_COLOR     16u
 #define SC_LEN_CMP_BRIGHT    16u
 #define SC_VER               1u
@@ -125,11 +115,8 @@
 
 /* ---- the sweep -------------------------------------------------------- */
 #define SC_K_BRIGHT 0u
-#define SC_K_COLOR  1u
-#define SC_K_SLOPE  2u
-#define SC_K_LRMIX  3u
-#define SC_K_BASE   4u
-#define SC_K_COLOR_LOCK 98u
+/* The automatic brightness of the camera. */
+#define SC_LEVEL_AUTO 6u
 /* The manual panel brightness the colour sweep is pinned to. */
 #define SC_LOCK_BRIGHT 2u
 
@@ -142,36 +129,35 @@ struct sc_variant {
 };
 
 /*
- * The sixth round: the colour sweep on its own.
+ * The screen brightness cycle.
  *
- * The fifth round proved the colour index is accepted by the display
- * service - the read back walks 1..3 - but no tone change was seen on the
- * screen. Two things could hide it: the panel brightness was still moving
- * in the same window, and every step was only six seconds long. So this
- * round pins the panel brightness to the manual level 2 for the whole
- * sweep and gives every colour step twelve seconds.
+ * Six rounds of camera tests settled what the display service really does
+ * on this body:
  *
- * The colour index can only be written as a pair of valid values: 0 and 7
- * make the display service drop the whole message (the fourth round saw
- * that with (3,7)), so the pair stays inside 1..3.
+ *   - the panel brightness is a step index, not a percentage: 1, 2 and 3
+ *     are accepted and are visible on the screen, 6 is the automatic
+ *     level of the camera;
+ *   - the colour index 1..3 is stored and read back, but it does not change
+ *     a single pixel on the screen, not even with the brightness pinned
+ *     to a manual level (the sixth round);
+ *   - the brightness slope and the LR mix have no visible effect either;
+ *   - the continuous colour temperature of the RTOS can only be reached
+ *     through setPanelOut, and that command takes the camera down.
+ *
+ * So the only screen parameter this body really offers is the panel
+ * brightness, and that is what the control does: one press moves one
+ * step up the cycle, automatic, 1, 2, 3, automatic ...
  */
-static const struct sc_variant SC_VARIANTS[9] = {
-    { SC_K_COLOR_LOCK, 41u, 0x03u, 0x03u, 0x00000000u },
-    { SC_K_COLOR_LOCK, 41u, 0x01u, 0x01u, 0x00000000u },
-    { SC_K_COLOR_LOCK, 41u, 0x02u, 0x02u, 0x00000000u },
-    { SC_K_COLOR_LOCK, 41u, 0x01u, 0x02u, 0x00000000u },
-    { SC_K_COLOR_LOCK, 41u, 0x02u, 0x01u, 0x00000000u },
-    { SC_K_COLOR_LOCK, 41u, 0x03u, 0x03u, 0x00000000u },
-    { SC_K_COLOR_LOCK, 41u, 0x01u, 0x01u, 0x00000000u },
-    { SC_K_COLOR_LOCK, 41u, 0x02u, 0x02u, 0x00000000u },
-    { SC_K_BASE,        41u, 0x00u, 0x00u, 0x00000000u },
+static const struct sc_variant SC_VARIANTS[4] = {
+    { SC_K_BRIGHT, 41u, SC_LEVEL_AUTO, SC_LEVEL_AUTO, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x01u, 0x01u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x02u, 0x02u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x03u, 0x03u, 0x00000000u },
 };
 #define SC_NVARIANTS (sizeof(SC_VARIANTS) / sizeof(SC_VARIANTS[0]))
 
 #define SC_LOG_PATH  "/tmp_bt/mods/screen_cal.log"
 #define SC_LOG_KEEP  "/tmp/screen_cal.log"
-#define SC_CFG_KEEP  "/tmp/screen_cal.cfg"
-#define SC_CFG_RAM   "/tmp_bt/mods/screen_cal.cfg"
 #define SC_MAPS_PATH "/proc/self/maps"
 
 /* ---- state ------------------------------------------------------------ */
@@ -185,33 +171,21 @@ struct sc_state {
     uint32_t last_a;
     uint32_t last_b;
     uint32_t last_c;
-    uint32_t base_mix;       /* byte[8] of the LR mix read on the first press */
     uint32_t base_br0;       /* byte[8] of the brightness read on the first press */
     uint32_t base_br1;       /* byte[9] of the brightness read on the first press */
     uint32_t base_valid;
     uint32_t rc_get_out;
-    uint32_t rc_get_lrmix;
     uint32_t rc_get_color;
     uint32_t rc_get_bright;
     uint32_t rc_restore;
     uint32_t rc_set;
-    uint32_t after_mix;      /* byte[8] read back after the push */
     uint32_t after_col0;
     uint32_t after_col1;
     uint32_t after_br0;
     uint32_t after_br1;
-    uint32_t cfg_used;
     uint32_t map_rc;         /* open() result of /proc/self/maps */
     uint32_t map_bytes;      /* bytes read out of the maps file */
     uint32_t elf_ok;         /* the base really starts with the ELF magic */
-    uint32_t base_col0;
-    uint32_t base_col1;
-    uint32_t auto_run;       /* the worker thread is running */
-    uint32_t auto_idx;       /* the variant the worker is on */
-    uint32_t auto_cycles;    /* how many times the table was walked */
-    uint32_t auto_captured;  /* the baseline was taken */
-    uint32_t obj_base;       /* live base of libObj.so */
-    uint32_t reserved[1];
 };
 
 #define SC_MAGIC 0x46534c31u
@@ -277,14 +251,6 @@ static char *sc_put_str(char *d, const char *s)
     return d;
 }
 
-static char *sc_put_hex(char *d, uint32_t v, int digits)
-{
-    static const char hexd[] = "0123456789abcdef";
-    for (int i = digits - 1; i >= 0; i--) {
-        *d++ = hexd[(v >> (i * 4)) & 0xfu];
-    }
-    return d;
-}
 
 /* Decimal without a division: a mod cannot link libgcc, and gcc turns a
  * modulo or a division into __aeabi_uidivmod even at -Os. */
@@ -308,6 +274,15 @@ static char *sc_put_dec(char *d, uint32_t v)
     return d;
 }
 
+static char *sc_put_hex(char *d, uint32_t v, int digits)
+{
+    static const char hexd[] = "0123456789abcdef";
+    for (int i = digits - 1; i >= 0; i--) {
+        *d++ = hexd[(v >> (i * 4)) & 0xfu];
+    }
+    return d;
+}
+
 static void sc_set_text(const char *s)
 {
     int i = 0;
@@ -315,23 +290,18 @@ static void sc_set_text(const char *s)
     SC->text[i] = 0;
 }
 
-/* The row text of the mod shows which variant is live, so a test can be
- * reported by name instead of by press count. */
-static void sc_set_step_text(uint32_t idx, uint32_t total, uint32_t kind,
-                             uint32_t a, uint32_t b)
+/* The row text of the mod shows the brightness level the screen is on, so
+ * the user can see where the cycle is without opening anything. */
+static void sc_set_level_text(uint32_t level)
 {
     char buf[72];
     char *p = buf;
-    p = sc_put_str(p, "SC");
-    p = sc_put_dec(p, idx + 1u);
-    p = sc_put_str(p, "/");
-    p = sc_put_dec(p, total);
-    p = sc_put_str(p, " K");
-    p = sc_put_dec(p, kind);
-    p = sc_put_str(p, " ");
-    p = sc_put_hex(p, a, 2);
-    p = sc_put_str(p, "/");
-    p = sc_put_hex(p, b, 2);
+    p = sc_put_str(p, "SC BRIGHT ");
+    if (level == SC_LEVEL_AUTO) {
+        p = sc_put_str(p, "AUTO");
+    } else {
+        p = sc_put_dec(p, level);
+    }
     *p = 0;
     sc_set_text(buf);
 }
@@ -475,115 +445,13 @@ static uint32_t sc_elf_ok(uint32_t base)
     return (*h == 0x464c457fu) ? 1u : 0u;    /* "\x7fELF" */
 }
 
-/* ---- config file ------------------------------------------------------ */
-static uint32_t sc_cfg_value(const char *buf, int len, const char *key, uint32_t fallback, int *found)
-{
-    int klen = 0;
-    while (key[klen]) { klen++; }
-    for (int i = 0; i + klen < len; i++) {
-        int j = 0;
-        while (j < klen && buf[i + j] == key[j]) { j++; }
-        if (j != klen) { continue; }
-        if (i + klen < len && buf[i + klen] != 0x3d) { continue; }
-        int p = i + klen + 1;
-        uint32_t v = 0;
-        int any = 0;
-        while (p < len) {
-            char c = buf[p];
-            uint32_t d;
-            if (c >= 0x30 && c <= 0x39) { d = (uint32_t)(c - 0x30); }
-            else if (c >= 0x61 && c <= 0x66) { d = (uint32_t)(c - 0x61 + 10); }
-            else if (c >= 0x41 && c <= 0x46) { d = (uint32_t)(c - 0x41 + 10); }
-            else { break; }
-            v = (v << 4) | d;
-            any = 1;
-            p++;
-        }
-        if (any) { *found = 1; return v; }
-    }
-    return fallback;
-}
-
-static int sc_cfg_get(const char *buf, int len, const char *key, uint32_t *out)
-{
-    int found = 0;
-    uint32_t v = sc_cfg_value(buf, len, key, 0u, &found);
-    if (!found) { return 0; }
-    *out = v;
-    return 1;
-}
-
-/* Reads the pinned combination from the config file. Returns 0 when there is
- * no config file, in which case the caller falls back to the sweep. */
-static int sc_load_config(struct sc_variant *out)
-{
-    long fd = sc_sys3(SC_SYS_OPEN, (long)SC_CFG_KEEP, 0, 0);
-    if (fd < 0) { fd = sc_sys3(SC_SYS_OPEN, (long)SC_CFG_RAM, 0, 0); }
-    if (fd < 0) { return 0; }
-    char buf[512];
-    long n = sc_sys3(SC_SYS_READ, fd, (long)buf, 512);
-    sc_sys3(SC_SYS_CLOSE, fd, 0, 0);
-    if (n <= 0) { return 0; }
-    int found = 0;
-    uint32_t tmp = 0;
-    struct sc_variant v;
-    v.kind = SC_K_LRMIX;
-    v.cid = 41u;
-    v.a = 0xffu;
-    v.b = 0x00u;
-    v.c = 0x00000000u;
-    if (sc_cfg_get(buf, (int)n, "kind", &tmp)) { v.kind = tmp; found = 1; }
-    if (sc_cfg_get(buf, (int)n, "cid", &tmp)) { v.cid = tmp; found = 1; }
-    if (sc_cfg_get(buf, (int)n, "a", &tmp)) { v.a = tmp; found = 1; }
-    if (sc_cfg_get(buf, (int)n, "b", &tmp)) { v.b = tmp; found = 1; }
-    if (sc_cfg_get(buf, (int)n, "c", &tmp)) { v.c = tmp; found = 1; }
-    if (sc_cfg_get(buf, (int)n, "mix", &tmp)) { v.kind = SC_K_LRMIX; v.a = tmp; found = 1; }
-    if (sc_cfg_get(buf, (int)n, "mix2", &tmp)) { v.b = tmp; found = 1; }
-    if (sc_cfg_get(buf, (int)n, "slope", &tmp)) { v.c = tmp; found = 1; }
-    if (!found) { return 0; }
-    /* Field by field: a struct assignment can become a memcpy call, and a
-     * mod cannot link libgcc. */
-    out->kind = v.kind;
-    out->cid = v.cid;
-    out->a = v.a;
-    out->b = v.b;
-    out->c = v.c;
-    return 1;
-}
-
 /* ---- VDF message builders --------------------------------------------- */
-static void sc_put_u16(uint8_t *b, uint32_t v)
-{
-    b[0] = (uint8_t)(v & 0xffu);
-    b[1] = (uint8_t)((v >> 8) & 0xffu);
-}
 
-static void sc_put_u32(uint8_t *b, uint32_t v)
-{
-    b[0] = (uint8_t)(v & 0xffu);
-    b[1] = (uint8_t)((v >> 8) & 0xffu);
-    b[2] = (uint8_t)((v >> 16) & 0xffu);
-    b[3] = (uint8_t)((v >> 24) & 0xffu);
-}
 
 static void sc_zero(void *p, uint32_t n)
 {
     uint8_t *d = (uint8_t *)p;
     for (uint32_t i = 0; i < n; i++) { d[i] = 0; }
-}
-
-/* The VdfCh methods only read byte[8], byte[12] and u32[16] out of the set
- * structure, so the header of that structure does not matter. */
-static void sc_build_set_lrmix(uint8_t *b, uint32_t mix, uint32_t mix2, uint32_t slope)
-{
-    sc_zero(b, SC_LEN_SET_LRMIX);
-    sc_put_u16(b, SC_CAT_DISP);
-    sc_put_u16(b + 2, SC_MID_SET_LRMIX);
-    sc_put_u16(b + 4, SC_LEN_SET_LRMIX);
-    sc_put_u16(b + 6, SC_VER);
-    b[8] = (uint8_t)mix;
-    b[12] = (uint8_t)mix2;
-    sc_put_u32(b + 16, slope);
 }
 
 /* The pair setters take the panel value in byte[8] and the viewfinder value
@@ -600,38 +468,32 @@ typedef void (*sc_ctor_fn)(void *self, unsigned cid);
 typedef void (*sc_dtor_fn)(void *self);
 typedef void (*sc_cmp_ctor_fn)(void *self);
 typedef int  (*sc_get_out_fn)(void *self, void *cmp);
-typedef int  (*sc_get_lrmix_fn)(void *self, void *cmp);
 typedef int  (*sc_get_color_fn)(void *self, void *cmp);
 typedef int  (*sc_get_bright_fn)(void *self, void *cmp);
-typedef int  (*sc_set_lrmix_fn)(void *self, const void *param);
 typedef int  (*sc_set_pair_fn)(void *self, const void *param);
 
 /* One full round trip on a fresh VdfCh: read the panel state, put the
  * baseline back, push the test values, read the panel state again. */
-static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
+/* One full round trip on a fresh VdfCh: read the panel state, push the
+ * brightness, read the panel state again. */
+static void sc_session(uint32_t base, const struct sc_variant *v)
 {
     uint8_t vg[SC_VDFCH_SIZE];
     uint8_t vs[SC_VDFCH_SIZE];
     uint8_t out[SC_LEN_CMP_OUT];
-    uint8_t lrmix[SC_LEN_CMP_LRMIX];
     uint8_t color[SC_LEN_CMP_COLOR];
     uint8_t bright[SC_LEN_CMP_BRIGHT];
-    uint8_t setbuf[SC_LEN_SET_LRMIX];
+    uint8_t setbuf[SC_LEN_SET_PAIR];
 
     sc_ctor_fn ctor = (sc_ctor_fn)(uintptr_t)(base + BIZ_VDFCH_CTOR);
     sc_dtor_fn dtor = (sc_dtor_fn)(uintptr_t)(base + BIZ_VDFCH_DTOR);
     sc_cmp_ctor_fn out_ctor = (sc_cmp_ctor_fn)(uintptr_t)(base + BIZ_CMP_OUT_CTOR);
-    sc_cmp_ctor_fn lrmix_ctor = (sc_cmp_ctor_fn)(uintptr_t)(base + BIZ_CMP_LRMIX_CTOR);
     sc_cmp_ctor_fn color_ctor = (sc_cmp_ctor_fn)(uintptr_t)(base + BIZ_CMP_COLOR_CTOR);
     sc_cmp_ctor_fn bright_ctor = (sc_cmp_ctor_fn)(uintptr_t)(base + BIZ_CMP_BRIGHT_CTOR);
     sc_get_out_fn get_out = (sc_get_out_fn)(uintptr_t)(base + BIZ_GET_PANEL_OUT);
-    sc_get_lrmix_fn get_lrmix = (sc_get_lrmix_fn)(uintptr_t)(base + BIZ_GET_PANEL_LRMIX);
     sc_get_color_fn get_color = (sc_get_color_fn)(uintptr_t)(base + BIZ_GET_PANEL_COLOR);
     sc_get_bright_fn get_bright = (sc_get_bright_fn)(uintptr_t)(base + BIZ_GET_PANEL_BRIGHTNESS);
-    sc_set_lrmix_fn set_lrmix = (sc_set_lrmix_fn)(uintptr_t)(base + BIZ_SET_PANEL_LRMIX);
-    sc_set_pair_fn set_color = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_COLOR);
     sc_set_pair_fn set_bright = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_BRIGHTNESS);
-    sc_set_pair_fn set_slope = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_SLOPE);
 
     sc_zero(vg, SC_VDFCH_SIZE);
     sc_zero(vs, SC_VDFCH_SIZE);
@@ -643,11 +505,6 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
     out_ctor(out);
     SC->rc_get_out = (uint32_t)get_out(vg, out);
     sc_log_bytes("out0", out, SC_LEN_CMP_OUT);
-
-    sc_zero(lrmix, SC_LEN_CMP_LRMIX);
-    lrmix_ctor(lrmix);
-    SC->rc_get_lrmix = (uint32_t)get_lrmix(vg, lrmix);
-    sc_log_bytes("mix0", lrmix, SC_LEN_CMP_LRMIX);
 
     sc_zero(color, SC_LEN_CMP_COLOR);
     color_ctor(color);
@@ -661,65 +518,21 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
     sc_log_bytes("brt0", bright, SC_LEN_CMP_BRIGHT);
     sc_log("brtv0", bright[8], bright[9]);
 
-    /* The baseline is only taken on the first press. On every later press the
-     * panel already carries the value of the previous variant, so reading it
-     * again would make the baseline drift. */
-    if (capture) {
-        SC->base_mix = lrmix[8];
-        SC->base_br0 = bright[8];
-        SC->base_br1 = bright[9];
-        SC->base_col0 = color[8];
-        SC->base_col1 = color[9];
-        SC->base_valid = 1u;
-    }
-
-    /* ---- put the baseline back ---- */
-    SC->rc_restore = 0xffffffffu;
-    if (SC->base_valid) {
-        sc_build_set_pair(setbuf, SC->base_br0, SC->base_br1);
-        SC->rc_restore = (uint32_t)set_bright(vs, setbuf);
-        if (SC->base_valid) {
-            sc_build_set_pair(setbuf, SC->base_col0, SC->base_col1);
-        } else {
-            sc_build_set_pair(setbuf, SC_BASE_PANEL_COLOR, SC_BASE_EVF_COLOR);
-        }
-        (void)set_color(vs, setbuf);
-        if (v->kind != SC_K_LRMIX) {
-            sc_build_set_lrmix(setbuf, SC->base_mix, 0u, 0u);
-            (void)set_lrmix(vs, setbuf);
-        }
-    }
-    sc_log("rest", SC->rc_restore, SC->base_valid);
-
     /* ---- the push ---- */
-    SC->rc_set = 0xffffffffu;
-    if (v->kind == SC_K_BRIGHT) {
-        sc_build_set_pair(setbuf, v->a, v->b);
+    /* The display service does not take the two payload bytes of a
+     * message in a predictable way: in the earlier rounds a single write
+     * landed on one target only, and the read back could lag behind it.
+     * So the write is repeated until the panel really sits on the level
+     * that was asked for. The loop is bounded: three attempts, then the
+     * level is left where it is. */
+    sc_build_set_pair(setbuf, v->a, v->b);
+    for (uint32_t attempt = 0; attempt < 3u; attempt++) {
         SC->rc_set = (uint32_t)set_bright(vs, setbuf);
-    } else if (v->kind == SC_K_COLOR) {
-        sc_build_set_pair(setbuf, v->a, v->b);
-        SC->rc_set = (uint32_t)set_color(vs, setbuf);
-    } else if (v->kind == SC_K_SLOPE) {
-        sc_build_set_pair(setbuf, v->a, v->b);
-        SC->rc_set = (uint32_t)set_slope(vs, setbuf);
-    } else if (v->kind == SC_K_LRMIX) {
-        sc_build_set_lrmix(setbuf, v->a, v->b, v->c);
-        SC->rc_set = (uint32_t)set_lrmix(vs, setbuf);
-} else if (v->kind == SC_K_COLOR_LOCK) {
-        /* The panel brightness is pinned to the manual level first: the
-         * restore above put it back to the automatic level, and the manual
-         * level has to be in place before the colour is pushed. Otherwise
-         * the screen keeps moving while the tones are compared and a tone
-         * change can be missed in the brightness flicker. */
-        sc_build_set_pair(setbuf, SC_LOCK_BRIGHT, SC_LOCK_BRIGHT);
-        (void)set_bright(vs, setbuf);
-        sc_log_bytes("lock", setbuf, SC_LEN_SET_PAIR);
-        sc_build_set_pair(setbuf, v->a, v->b);
-        SC->rc_set = (uint32_t)set_color(vs, setbuf);
-} else if (v->kind == 99u) {
-    } else if (v->kind == SC_K_BASE) {
-        /* Nothing new: the restore above already put everything back. */
-        SC->rc_set = 0u;
+        sc_zero(bright, SC_LEN_CMP_BRIGHT);
+        bright_ctor(bright);
+        (void)get_bright(vg, bright);
+        sc_log("try", bright[8], bright[9]);
+        if (bright[8] == (uint8_t)v->a || attempt == 2u) { break; }
     }
     sc_log("set", SC->rc_set, v->kind);
     sc_log_bytes("sent", setbuf, SC_LEN_SET_PAIR);
@@ -729,12 +542,6 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
     out_ctor(out);
     (void)get_out(vg, out);
     sc_log_bytes("out1", out, SC_LEN_CMP_OUT);
-
-    sc_zero(lrmix, SC_LEN_CMP_LRMIX);
-    lrmix_ctor(lrmix);
-    (void)get_lrmix(vg, lrmix);
-    SC->after_mix = lrmix[8];
-    sc_log_bytes("mix1", lrmix, SC_LEN_CMP_LRMIX);
 
     sc_zero(color, SC_LEN_CMP_COLOR);
     color_ctor(color);
@@ -767,65 +574,6 @@ static void sc_log_reset(void)
     sc_log_raw("=== new session ===\n", 20);
 }
 
-/* ---- the auto cycle ----------------------------------------------------
- *
- * One press starts a worker thread that walks the variant table on its own,
- * one variant every few seconds. The user then only has to watch the live
- * view: every step is logged with the uptime of the camera, so a change that
- * was seen at a certain moment can be matched to the variant that was live
- * at that moment.
- *
- * The thread comes out of libObj.so: pthread_create is read from the GOT slot
- * the loader filled in, the same way the focus bracket mod starts its own
- * worker.
- */
-#define NR_NANOSLEEP 162
-#define GOT_PTHREAD_CREATE 0x013D065Cu
-#define SC_DWELL_S 12u
-#define SC_MAX_CYCLES 2u
-
-/* The live base of libObj.so. The needle is a literal in its own function, so
- * this parser keeps the shape the build gate checks. */
-static __attribute__((noinline)) uint32_t sc_find_base_obj(void)
-{
-    char chunk[4096];
-    char line[256];
-    long used = 0;
-    uint32_t base = 0;
-    long fd = sc_open_flags(SC_MAPS_PATH, 0, 0);
-    if (fd < 0) { return 0; }
-    for (;;) {
-        long n = sc_read_fd(fd, chunk, (long)sizeof(chunk));
-        if (n <= 0) { break; }
-        for (long i = 0; i < n; i++) {
-            char c = chunk[i];
-            if (c == 0x0a) {
-                line[used] = 0;
-                used = 0;
-                if (sc_line_has(line, "libObj.so")) {
-                    base = sc_line_base(line);
-                    if (base) { break; }
-                }
-            } else if (used < (long)sizeof(line) - 1) {
-                line[used++] = c;
-            }
-        }
-        if (base) { break; }
-    }
-    sc_close_fd(fd);
-    return base;
-}
-
-/* Sleep with the nanosleep syscall. No division: a mod cannot link libgcc,
- * so every number here is computed without one. */
-static void sc_sleep_s(uint32_t sec)
-{
-    long ts[2];
-    ts[0] = (long)sec;
-    ts[1] = 0;
-    sc_sys3(NR_NANOSLEEP, (long)ts, 0, 0);
-}
-
 /* The uptime of the camera in whole seconds, so the log can be lined up with
  * what the user saw. */
 static uint32_t sc_uptime(void)
@@ -845,59 +593,6 @@ static uint32_t sc_uptime(void)
     return v;
 }
 
-static void *sc_worker(void *arg)
-{
-    uint32_t base = SC->base;
-    uint32_t idx = 0;
-    (void)arg;
-    for (;;) {
-        struct sc_variant v;
-        v.kind = SC_VARIANTS[idx].kind;
-        v.cid = SC_VARIANTS[idx].cid;
-        v.a = SC_VARIANTS[idx].a;
-        v.b = SC_VARIANTS[idx].b;
-        v.c = SC_VARIANTS[idx].c;
-        if (sc_load_config(&v)) { SC->cfg_used = 1; } else { SC->cfg_used = 0; }
-        SC->auto_idx = idx;
-        sc_set_step_text(idx, (uint32_t)SC_NVARIANTS, v.kind, v.a, v.b);
-        sc_log("up", sc_uptime(), idx);
-        sc_log("auto", idx, SC->auto_cycles);
-        sc_session(base, &v, SC->auto_captured == 0u);
-        SC->auto_captured = 1u;
-        sc_sleep_s(SC_DWELL_S);
-        idx++;
-        while (idx >= (uint32_t)SC_NVARIANTS) {
-            idx -= (uint32_t)SC_NVARIANTS;
-            SC->auto_cycles++;
-            if (SC->auto_cycles >= SC_MAX_CYCLES) {
-                sc_log("auto_done", SC->auto_cycles, SC->auto_idx);
-                SC->auto_run = 0;
-                sc_set_text("SC done");
-                return 0;
-            }
-        }
-    }
-}
-
-static int sc_start_auto(void)
-{
-    int (*pthread_create)(uint32_t *, const void *, void *(*)(void *), void *);
-    uint32_t th = 0;
-    uint32_t obj = SC->obj_base;
-    if (!obj) {
-        obj = sc_find_base_obj();
-        SC->obj_base = obj;
-    }
-    if (!obj) { return -1; }
-    pthread_create = (int (*)(uint32_t *, const void *, void *(*)(void *), void *))
-                     *(volatile uint32_t *)(uintptr_t)(obj + GOT_PTHREAD_CREATE);
-    if (!pthread_create) { return -2; }
-    if (pthread_create(&th, 0, sc_worker, 0)) { return -3; }
-    SC->auto_run = 1;
-    SC->auto_captured = 0;
-    SC->auto_cycles = 0;
-    return 0;
-}
 __attribute__((visibility("default")))
 int sc_life(int on)
 {
@@ -922,25 +617,21 @@ int sc_life(int on)
         return -1;
     }
     if (on) {
-        int arc = 0;
-        if (!SC->auto_run) { arc = sc_start_auto(); }
-        sc_log("auto_start", (uint32_t)arc, SC->auto_idx);
-        if (arc != 0) {
-            /* No worker thread: fall back to one manual step, so a test is
-             * still possible when the thread cannot be started. */
-            struct sc_variant v;
-            uint32_t idx = SC->press - 1u;
-            while (idx >= (uint32_t)SC_NVARIANTS) { idx -= (uint32_t)SC_NVARIANTS; }
-            v.kind = SC_VARIANTS[idx].kind;
-            v.cid = SC_VARIANTS[idx].cid;
-            v.a = SC_VARIANTS[idx].a;
-            v.b = SC_VARIANTS[idx].b;
-            v.c = SC_VARIANTS[idx].c;
-            sc_log("press", idx, SC->press);
-            sc_log("var", v.kind, (v.a << 16) | (v.b & 0xffffu));
-            sc_set_step_text(idx, (uint32_t)SC_NVARIANTS, v.kind, v.a, v.b);
-            sc_session(base, &v, SC->press == 1u);
-        }
+        /* One press moves the screen one step up the brightness cycle.
+         * No division: a mod cannot link libgcc, and the modulo would
+         * become __aeabi_uidivmod. */
+        uint32_t idx = SC->press - 1u;
+        while (idx >= (uint32_t)SC_NVARIANTS) { idx -= (uint32_t)SC_NVARIANTS; }
+        struct sc_variant v;
+        v.kind = SC_VARIANTS[idx].kind;
+        v.cid = SC_VARIANTS[idx].cid;
+        v.a = SC_VARIANTS[idx].a;
+        v.b = SC_VARIANTS[idx].b;
+        v.c = SC_VARIANTS[idx].c;
+        sc_log("press", idx, SC->press);
+        sc_log("up", sc_uptime(), idx);
+        sc_session(base, &v);
+        sc_set_level_text(v.a);
     }
     return 0;
 }
