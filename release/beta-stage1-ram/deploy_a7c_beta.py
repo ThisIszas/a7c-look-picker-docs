@@ -8,7 +8,8 @@ Safety invariants (fail-closed):
   1. Pure RAM ONLY: writes ONLY into /tmp_bt (verified 1024 KiB RAM tmpfs).
      ZERO writes to /usr, /system, /tmp (persistent eMMC!), /setting, /etc, or flash.
   2. Double /version.txt == 39119_05.2021111501 firmware lock before any shell action.
-  3. Exact SHA-256 + byte-length verification on all 10 local payloads (174,616 B = 170.5 KiB <= 256 KiB).
+  3. Exact SHA-256 + byte-length verification on all 10 RAM payloads (174,616 B = 170.5 KiB <= 256 KiB)
+    and on the 3 persistent boot chain artifacts.
   4. Single persistent, single-threaded USB Service Mode session.
   5. Immediate byte-for-byte FileControl READ verification after every WRITE to /tmp_bt.
   6. Read-only `mlv2_guard check` (zero freeze) verified before `mlv2_guard install`.
@@ -169,21 +170,21 @@ CHAIN_PAYLOADS: tuple[PayloadSpec, ...] = (
         camera_dest="/tmp_bt/a7c-v50.tar",
         mode="644",
         expected_bytes=174080,
-        expected_sha256="795ff95168b71e1131bc0868fc826d3b2214c1ed575ec2f04aa3e264e8cc5754",
+        expected_sha256="f0e4bfddd12503ad26cff892ac2a2dbb54edc9e01d188f55ece85584d0a830b8",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/a7c-v50-start.sh",
         camera_dest="/tmp_bt/a7c-v50-start.sh",
         mode="644",
         expected_bytes=5395,
-        expected_sha256="0d175b37d0167c5ed3ecbd48e497e790f9b6b7a85c227d7f25fb3c0ade4da3df",
+        expected_sha256="660d4fe51be9addc4fbda83b6b652c6a960dbbacd82b0eeb594003c175955ea6",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/autoexec.v50.sh",
         camera_dest="/tmp_bt/autoexec.v50.sh",
         mode="644",
         expected_bytes=962,
-        expected_sha256="6b218930ecb288c2d576443320e2b57a2d210771f0e0caf82041523e46693785",
+        expected_sha256="3cbfa59dfa986370b80366ff451e7c9f3b92dc909a5c17f02c977f64438d0368",
     ),
 )
 
@@ -1116,6 +1117,17 @@ def run_session(
     if mode == "install-v50-chain":
         chain_payloads = load_and_verify_chain_payloads()
         payloads = payloads + chain_payloads
+    elif mode == "verify-local":
+        # The offline gate must also cover the persistent boot chain artifacts.
+        # They are only staged by install-v50-chain, so without this line a stale
+        # hash in CHAIN_PAYLOADS would pass verify-local and only fail on the
+        # camera, in the one mode that writes flash.
+        chain_payloads = load_and_verify_chain_payloads()
+        print(
+            f"[a7c-beta] Boot chain artifacts PASS: {len(chain_payloads)} files verified "
+            f"({sum(len(d) for _, d in chain_payloads)} B)",
+            flush=True,
+        )
     total_bytes = sum(len(d) for _, d in payloads)
     ram_cap = MAX_TOTAL_RAM_BYTES * (2 if mode == "install-v50-chain" else 1)
     if total_bytes > ram_cap:
