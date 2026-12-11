@@ -202,10 +202,18 @@ static uint32_t fb_u32_str(uint32_t v, char *out)
     char tmp[12];
     uint32_t n = 0, i = 0;
     if (!v) { out[0] = '0'; return 1u; }
-    while (v) {
-        /* Divide by ten without a division helper: the SMOD build rejects
-         * __aeabi_uidivmod, so multiply by the reciprocal instead. */
-        uint32_t q = (uint32_t)(((uint64_t)v * 0xCCCCCCCDull) >> 32);
+    /* Divide by ten without a division helper: the SMOD build rejects
+     * __aeabi_uidivmod, so multiply by the reciprocal instead.
+     *
+     * The shift MUST be 35. With 32 the quotient comes out eight times too
+     * big, the remainder goes negative and the loop needs up to 31 rounds
+     * for a four digit number: tmp[12] then overflows, the stack frame of
+     * fb_log_num is destroyed, the length handed to write() turns into
+     * garbage and the worker thread crashes. That is what froze the camera
+     * on 2026-12-11 (332 kB of stack ended up in /tmp/a7c_fb.log).
+     * The round count is bounded as well: a uint32 has ten digits at most. */
+    while (v && n < 10u) {
+        uint32_t q = (uint32_t)(((uint64_t)v * 0xCCCCCCCDull) >> 35);
         uint32_t r = v - q * 10u;
         tmp[n++] = (char)('0' + r);
         v = q;
@@ -217,10 +225,26 @@ static uint32_t fb_u32_str(uint32_t v, char *out)
 static void fb_log_write(const char *text, uint32_t len)
 {
     long fd;
+    /* A broken length must never reach write(): it would dump the thread
+     * stack into the log file (see fb_u32_str). */
+    if (len > 512u) len = 512u;
     fd = sys3(5, (long)FB_LOG_RAM, 0x441, 0666);   /* O_WRONLY|O_CREAT|O_APPEND */
     if (fd >= 0) { sys3(4, fd, (long)text, (long)len); sys3(6, fd, 0, 0); }
     fd = sys3(5, (long)FB_LOG_FLASH, 0x441, 0666);
     if (fd >= 0) { sys3(4, fd, (long)text, (long)len); sys3(6, fd, 0, 0); }
+}
+
+/* Truncate the trace files at the start of a run: the vfat copy survives a
+ * reboot, so without this it would grow with every attempt. O_TRUNC on the
+ * vfat partition works on an existing file; if it does not, the append mode
+ * below still records the run. */
+static void fb_log_reset(void)
+{
+    long fd;
+    fd = sys3(5, (long)FB_LOG_RAM, 0x241, 0666);   /* O_WRONLY|O_CREAT|O_TRUNC */
+    if (fd >= 0) sys3(6, fd, 0, 0);
+    fd = sys3(5, (long)FB_LOG_FLASH, 0x241, 0666);
+    if (fd >= 0) sys3(6, fd, 0, 0);
 }
 
 static void fb_log_num(const char *tag, uint32_t v)
@@ -228,7 +252,11 @@ static void fb_log_num(const char *tag, uint32_t v)
     char buf[96];
     uint32_t i = 0;
     while (tag[i] && i < 48u) { buf[i] = tag[i]; i++; }
-    if (i < 90u) { buf[i++] = '='; i += fb_u32_str(v, buf + i); }
+    if (i < 90u) {
+        buf[i++] = '=';
+        i += fb_u32_str(v, buf + i);
+        if (i > 92u) i = 92u;
+    }
     if (i < 94u) buf[i++] = '\n';
     fb_log_write(buf, i);
 }
@@ -313,6 +341,11 @@ static void sony_log(const char *line, void *ctx)
     if (fb_streq(line, "bracket: frame done")) {
         FB->frames = FB->frames + 1u;
         fb_status_count("包围", FB->frames, FB->shots);
+        /* Per frame evidence: caps is the number of capture-complete
+         * messages the camera delivered (it must grow by one per frame),
+         * sends is the number of key messages the camera accepted. */
+        fb_log_num("fb_caps_at_frame", FB->caps);
+        fb_log_num("fb_sends_at_frame", FB->sends);
     } else if (fb_streq(line, "bracket: start")) {
         fb_status("包围开始");
     } else if (fb_streq(line, "bracket: end")) {
@@ -352,6 +385,7 @@ void *fb_worker(void *arg)
     FB->seen = 0;
     FB->sends = 0;
     FB->send_err = 0;
+    fb_log_reset();
     fb_log_num("fb_shots", (uint32_t)p.shots);
     fb_log_num("fb_step", (uint32_t)p.step);
     fb_log_num("fb_delay", (uint32_t)p.delay_ms);

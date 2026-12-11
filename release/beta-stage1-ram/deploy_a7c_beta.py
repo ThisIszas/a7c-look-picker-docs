@@ -85,7 +85,7 @@ class PayloadSpec:
     expected_sha256: str
 
 
-# Locked Stage 1 Beta manifest (total = 172,136 B = 168.1 KiB)
+# Locked Stage 1 Beta manifest (total = 172,292 B = 168.3 KiB)
 BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
     PayloadSpec(
         rel_src="payloads/01_loader/mlv2_guard_compact.elf",
@@ -126,8 +126,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/02_mods/FocusBracket.mod",
         camera_dest="/tmp_bt/mods/FocusBracket.mod",
         mode="644",
-        expected_bytes=3032,
-        expected_sha256="e510b4052ba2f0a318c1bf7e6db5e64bfcbb934cf551a993b4e67c1a4e01864c",
+        expected_bytes=3188,
+        expected_sha256="9a72a6ad32c67aca6a8d0b0bbf3315bfa7865b052b5ab3b1fe7384049b7edaea",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/LookPicker.mod",
@@ -162,21 +162,21 @@ CHAIN_PAYLOADS: tuple[PayloadSpec, ...] = (
         camera_dest="/tmp_bt/a7c-v50.tar",
         mode="644",
         expected_bytes=174080,
-        expected_sha256="9baa6c3880457d657ae2937a86adccacbdb964ee8dd983d958fa26e5307ab619",
+        expected_sha256="31939d8a480a6a6ea70fc0de7047cb620e62da810ef2200724779185989dee31",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/a7c-v50-start.sh",
         camera_dest="/tmp_bt/a7c-v50-start.sh",
         mode="644",
         expected_bytes=5263,
-        expected_sha256="d3e9b02cc2b7ae811c5eb500d7ae841a60e559722c1de6dcb9470a8674bd2a35",
+        expected_sha256="da954ab90a4bd3bf679b1c241bbda64e6e648cf7f5ab1d06f4439d35e228a57b",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/autoexec.v50.sh",
         camera_dest="/tmp_bt/autoexec.v50.sh",
         mode="644",
         expected_bytes=962,
-        expected_sha256="e7271edb1cd64127f01916beb699c794047f49eb77202d8edf1401717d4921e5",
+        expected_sha256="922fbdb92c814707076ba5a0292c80598bfd5301db1ec910297cfb962ddfd3f4",
     ),
 )
 
@@ -231,7 +231,7 @@ FLASH_PRELOAD = "/etc/ld.so.preload"
 FLASH_PRELOAD_BACKUP = "/etc/ld.so.preload.orig"
 FLASH_HOOK_SO = "/etc/a6400-autoexec.so"
 FLASH_BEEPLIST = "/tmp/beeplist.txt"
-FLASH_AUTOEXEC_V50_SHA256 = "e5e15e9e4dab32755f7c7534e72a8f9e94519991055df689e990e3848bc7b70f"
+FLASH_AUTOEXEC_V50_SHA256 = "922fbdb92c814707076ba5a0292c80598bfd5301db1ec910297cfb962ddfd3f4"
 # Every boot entry this project has ever written to the camera. A mismatch
 # against this set means the camera carries an unknown entry and we refuse to
 # overwrite it.
@@ -240,9 +240,10 @@ FLASH_AUTOEXEC_KNOWN_SHA256 = (
     "bcc4c911a9c5bd5fa4ce90939e039844c79aa60e11818bd8417ef6ef31925df8",  # V5.0 entry (rev 1)
     "9a7683420db545d7526417d3ff8330ac70b717bfed0627c9e233cbc4d53b7bff",  # V5.0 entry (rev 2, the one on the camera right now)
     "e5e15e9e4dab32755f7c7534e72a8f9e94519991055df689e990e3848bc7b70f",  # V5.0 entry (rev 3, installs FocusBracket.mod on every cold boot)
+    "922fbdb92c814707076ba5a0292c80598bfd5301db1ec910297cfb962ddfd3f4",  # V5.0 entry (rev 4, focus bracket with the fixed number formatter)
 )
-FLASH_V50_TAR_SHA256 = "9baa6c3880457d657ae2937a86adccacbdb964ee8dd983d958fa26e5307ab619"
-FLASH_V50_START_SHA256 = "d3e9b02cc2b7ae811c5eb500d7ae841a60e559722c1de6dcb9470a8674bd2a35"
+FLASH_V50_TAR_SHA256 = "31939d8a480a6a6ea70fc0de7047cb620e62da810ef2200724779185989dee31"
+FLASH_V50_START_SHA256 = "da954ab90a4bd3bf679b1c241bbda64e6e648cf7f5ab1d06f4439d35e228a57b"
 FLASH_AUTOEXEC_BACKUP = "/etc/autoexec.sh.orig"
 FLASH_V50_TAR = "/tmp/a7c-v50.tar"
 FLASH_V50_START = "/tmp/a7c-v50-start.sh"
