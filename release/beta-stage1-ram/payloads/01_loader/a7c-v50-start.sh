@@ -14,7 +14,7 @@ SRC=/tmp/a7c-v50.tar
 STAGE=$RAM/a7c-v50-stage
 COPY=$RAM/a7c-v50.copy
 LOCK=$RAM/a7c-v50.lock
-TAR_SHA=ce3eebb3ea66994587cface3d117aeee4160a6aff338e067480cb053af1bc589
+TAR_SHA=102c7f02197ad505203969c263242f665d3113ab4767321955345e1f823aeb0a
 
 exec >>"$LOG" 2>&1
 echo "A7C_V50_BEGIN uptime=$("$BB" cat /proc/uptime)"
@@ -66,7 +66,7 @@ install_artifact mlv2_guard        "$RAM/mlv2_guard"            700 f31dd44b4998
 install_artifact LookPicker.mod    "$RAM/mods/LookPicker.mod"   644 bb96710d813bbb34f803ef655c71d74355a8344ead28b48d04f8a60bff259f32
 install_artifact MenuTouchFull.mod "$RAM/mods/MenuTouchFull.mod" 644 2737a87ff12e72cd8436384da0f1ed60081822b7fde71b9834fdf29b93c65e2e
 install_artifact FocusBracket.mod  "$RAM/mods/FocusBracket.mod"  644 9a72a6ad32c67aca6a8d0b0bbf3315bfa7865b052b5ab3b1fe7384049b7edaea
-install_artifact ScreenCal.mod    "$RAM/mods/ScreenCal.mod"    644 00bd91dda067ae66b0654e943a899cc5e2d54991d6c3e147f4a884223d97a43f
+install_artifact ScreenCal.mod    "$RAM/mods/ScreenCal.mod"    644 04d5867af5669dd01d26e36b59a6f0c87fe3bb498ac8525132ff6990fd4f1156
 install_artifact zvc_fl4.ko        "$RAM/zvc_fl4.ko"            644 cc8bc5de7c0db6a613d11c8b2556f6ad621f3a865814607bc5153db853649963
 install_artifact zvc_ctl           "$RAM/zvc_ctl"               700 244c48ef266fbd0e588a4184ed90453398aa13f56e625a4577a0c79642e79c8b
 

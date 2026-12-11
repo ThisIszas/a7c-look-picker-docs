@@ -134,8 +134,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/02_mods/ScreenCal.mod",
         camera_dest="/tmp_bt/mods/ScreenCal.mod",
         mode="644",
-        expected_bytes=2348,
-        expected_sha256="00bd91dda067ae66b0654e943a899cc5e2d54991d6c3e147f4a884223d97a43f",
+        expected_bytes=2308,
+        expected_sha256="04d5867af5669dd01d26e36b59a6f0c87fe3bb498ac8525132ff6990fd4f1156",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/LookPicker.mod",
@@ -170,21 +170,21 @@ CHAIN_PAYLOADS: tuple[PayloadSpec, ...] = (
         camera_dest="/tmp_bt/a7c-v50.tar",
         mode="644",
         expected_bytes=174080,
-        expected_sha256="ce3eebb3ea66994587cface3d117aeee4160a6aff338e067480cb053af1bc589",
+        expected_sha256="102c7f02197ad505203969c263242f665d3113ab4767321955345e1f823aeb0a",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/a7c-v50-start.sh",
         camera_dest="/tmp_bt/a7c-v50-start.sh",
         mode="644",
         expected_bytes=5395,
-        expected_sha256="706589c5f929031a99002bc5555e94068b44440e776cd5aeebf6edcd820bd271",
+        expected_sha256="90d1bfbd9ba13e75dd0387da775f4f7c6f52630e827e040cf53bf96c0ab28f29",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/autoexec.v50.sh",
         camera_dest="/tmp_bt/autoexec.v50.sh",
         mode="644",
         expected_bytes=962,
-        expected_sha256="df7699b41e6eb847b20057107c60c3eae9fc87775bca22a8aba07b8a5613c9bd",
+        expected_sha256="811664e410bbca805409085646d871e09686a2455ea48375dfd956bc88ef038e",
     ),
 )
 
@@ -239,7 +239,7 @@ FLASH_PRELOAD = "/etc/ld.so.preload"
 FLASH_PRELOAD_BACKUP = "/etc/ld.so.preload.orig"
 FLASH_HOOK_SO = "/etc/a6400-autoexec.so"
 FLASH_BEEPLIST = "/tmp/beeplist.txt"
-FLASH_AUTOEXEC_V50_SHA256 = "df7699b41e6eb847b20057107c60c3eae9fc87775bca22a8aba07b8a5613c9bd"
+FLASH_AUTOEXEC_V50_SHA256 = "811664e410bbca805409085646d871e09686a2455ea48375dfd956bc88ef038e"
 # Every boot entry this project has ever written to the camera. A mismatch
 # against this set means the camera carries an unknown entry and we refuse to
 # overwrite it.
@@ -262,8 +262,8 @@ FLASH_AUTOEXEC_KNOWN_SHA256 = (
     "c8b14ce4ee685099bba5ac8dad1d06d5c011792258d2b464828db32ae2b7452d",  # V5.0 entry (rev 14, ScreenCal as a brightness control; byte identical to commit bfde64e)
     "df7699b41e6eb847b20057107c60c3eae9fc87775bca22a8aba07b8a5613c9bd",  # V5.0 entry (rev 15, brightness cycle from the darkest level; byte identical to commit b79e9b1)
 )
-FLASH_V50_TAR_SHA256 = "ce3eebb3ea66994587cface3d117aeee4160a6aff338e067480cb053af1bc589"
-FLASH_V50_START_SHA256 = "706589c5f929031a99002bc5555e94068b44440e776cd5aeebf6edcd820bd271"
+FLASH_V50_TAR_SHA256 = "102c7f02197ad505203969c263242f665d3113ab4767321955345e1f823aeb0a"
+FLASH_V50_START_SHA256 = "90d1bfbd9ba13e75dd0387da775f4f7c6f52630e827e040cf53bf96c0ab28f29"
 FLASH_AUTOEXEC_BACKUP = "/etc/autoexec.sh.orig"
 FLASH_V50_TAR = "/tmp/a7c-v50.tar"
 FLASH_V50_START = "/tmp/a7c-v50-start.sh"

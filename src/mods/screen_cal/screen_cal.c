@@ -145,17 +145,27 @@ struct sc_variant {
  *     through setPanelOut, and that command takes the camera down.
  *
  * So the only screen parameter this body really offers is the panel
- * brightness, and that is what the control does: one press moves one
- * step up the cycle, 1, 2, 3, automatic, 1, 2, 3, automatic ... The
- * cycle starts at the darkest level so that the very first press
- * is visible; the automatic level is where the camera sits by
- * default and is the last step of the cycle.
+ * brightness, and that is what the control does: one press switches the
+ * panel between the two levels the display service really accepts.
+ *
+ * The write-verify trace of the seventh round pinned the payload down:
+ * the two payload bytes go to two different targets and each target has
+ * its own accepted values.
+ *
+ *   written (1,1) -> panel 1, viewfinder untouched
+ *   written (2,2) -> viewfinder 2, panel untouched
+ *   written (3,3) -> panel 3 and viewfinder 3
+ *   written (6,6) -> neither target changes (6 is the automatic level of
+ *                    the camera and this command cannot write it)
+ *
+ * So the panel, which is the screen the user looks at, only has the two
+ * levels 1 and 3, and level 2 belongs to the viewfinder. The control
+ * cycles the panel between 1 and 3 and writes both bytes, so the
+ * viewfinder follows the bright end of the range.
  */
-static const struct sc_variant SC_VARIANTS[4] = {
+static const struct sc_variant SC_VARIANTS[2] = {
     { SC_K_BRIGHT, 41u, 0x01u, 0x01u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x02u, 0x02u, 0x00000000u },
     { SC_K_BRIGHT, 41u, 0x03u, 0x03u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, SC_LEVEL_AUTO, SC_LEVEL_AUTO, 0x00000000u },
 };
 #define SC_NVARIANTS (sizeof(SC_VARIANTS) / sizeof(SC_VARIANTS[0]))
 
