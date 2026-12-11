@@ -129,6 +129,9 @@
 #define SC_K_SLOPE  2u
 #define SC_K_LRMIX  3u
 #define SC_K_BASE   4u
+#define SC_K_COLOR_LOCK 98u
+/* The manual panel brightness the colour sweep is pinned to. */
+#define SC_LOCK_BRIGHT 2u
 
 struct sc_variant {
     uint32_t kind;
@@ -139,53 +142,29 @@ struct sc_variant {
 };
 
 /*
- * The sweep.
+ * The sixth round: the colour sweep on its own.
  *
- * The channel id is the point of this round. The display service answers on
- * channel 41 - every getter works there - but the previous round ran the
- * pair setters on channel 42, where the service dropped the messages. Only
- * the LR mix entry, the one that used 41, had any effect: it was written
- * and it was read back. The first entry is the control group that repeats a
- * working write on channel 42, so the log can prove which of the two
- * differences mattered.
+ * The fifth round proved the colour index is accepted by the display
+ * service - the read back walks 1..3 - but no tone change was seen on the
+ * screen. Two things could hide it: the panel brightness was still moving
+ * in the same window, and every step was only six seconds long. So this
+ * round pins the panel brightness to the manual level 2 for the whole
+ * sweep and gives every colour step twelve seconds.
  *
- * The brightness values are small on purpose. The service reads the panel
- * brightness back as 6 for the screen and 4 for the viewfinder, so the
- * value is a step index and not a percentage.
- *
- * The colour index the camera writes at start up is 3 for the panel and 7
- * for the viewfinder, but the service reads 7 and 7 back, so the whole
- * index range is swept with the viewfinder held at 7.
- *
- * The panel out command (0x0100) is the one that carries the colour
- * temperature on the RTOS side, and the display quality command (0x010e) is
- * the only other display parameter the camera never drives itself. Their
- * payload bytes are swept around the value the panel out read back,
- * which is 1, 0, 0.
+ * The colour index can only be written as a pair of valid values: 0 and 7
+ * make the display service drop the whole message (the fourth round saw
+ * that with (3,7)), so the pair stays inside 1..3.
  */
-static const struct sc_variant SC_VARIANTS[18] = {
-    /* control group: the channel that dropped it before */
-    { SC_K_BRIGHT, 42u, 0x02u, 0x02u, 0x00000000u },
-    /* the brightness levels the service accepts (1..3) */
-    { SC_K_BRIGHT, 41u, 0x03u, 0x03u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x02u, 0x02u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x01u, 0x01u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x03u, 0x02u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x01u, 0x03u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x03u, 0x06u, 0x00000000u },
-    /* the colour presets, the same 1..3 domain */
-    { SC_K_COLOR, 41u, 0x03u, 0x03u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x02u, 0x02u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x01u, 0x01u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x03u, 0x02u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x01u, 0x03u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x03u, 0x07u, 0x00000000u },
-    /* the brightness slope */
-    { SC_K_SLOPE, 41u, 0x40u, 0x40u, 0x00000000u },
-    { SC_K_SLOPE, 41u, 0x00u, 0x00u, 0x00000000u },
-    { SC_K_SLOPE, 41u, 0x20u, 0x20u, 0x00000000u },
-    { SC_K_LRMIX, 41u, 0xffu, 0x00u, 0x00000000u },
-    { SC_K_BASE, 41u, 0x00u, 0x00u, 0x00000000u },
+static const struct sc_variant SC_VARIANTS[9] = {
+    { SC_K_COLOR_LOCK, 41u, 0x03u, 0x03u, 0x00000000u },
+    { SC_K_COLOR_LOCK, 41u, 0x01u, 0x01u, 0x00000000u },
+    { SC_K_COLOR_LOCK, 41u, 0x02u, 0x02u, 0x00000000u },
+    { SC_K_COLOR_LOCK, 41u, 0x01u, 0x02u, 0x00000000u },
+    { SC_K_COLOR_LOCK, 41u, 0x02u, 0x01u, 0x00000000u },
+    { SC_K_COLOR_LOCK, 41u, 0x03u, 0x03u, 0x00000000u },
+    { SC_K_COLOR_LOCK, 41u, 0x01u, 0x01u, 0x00000000u },
+    { SC_K_COLOR_LOCK, 41u, 0x02u, 0x02u, 0x00000000u },
+    { SC_K_BASE,        41u, 0x00u, 0x00u, 0x00000000u },
 };
 #define SC_NVARIANTS (sizeof(SC_VARIANTS) / sizeof(SC_VARIANTS[0]))
 
@@ -726,7 +705,17 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
     } else if (v->kind == SC_K_LRMIX) {
         sc_build_set_lrmix(setbuf, v->a, v->b, v->c);
         SC->rc_set = (uint32_t)set_lrmix(vs, setbuf);
-} else if (v->kind == 98u) {
+} else if (v->kind == SC_K_COLOR_LOCK) {
+        /* The panel brightness is pinned to the manual level first: the
+         * restore above put it back to the automatic level, and the manual
+         * level has to be in place before the colour is pushed. Otherwise
+         * the screen keeps moving while the tones are compared and a tone
+         * change can be missed in the brightness flicker. */
+        sc_build_set_pair(setbuf, SC_LOCK_BRIGHT, SC_LOCK_BRIGHT);
+        (void)set_bright(vs, setbuf);
+        sc_log_bytes("lock", setbuf, SC_LEN_SET_PAIR);
+        sc_build_set_pair(setbuf, v->a, v->b);
+        SC->rc_set = (uint32_t)set_color(vs, setbuf);
 } else if (v->kind == 99u) {
     } else if (v->kind == SC_K_BASE) {
         /* Nothing new: the restore above already put everything back. */
@@ -792,8 +781,8 @@ static void sc_log_reset(void)
  */
 #define NR_NANOSLEEP 162
 #define GOT_PTHREAD_CREATE 0x013D065Cu
-#define SC_DWELL_S 6u
-#define SC_MAX_CYCLES 3u
+#define SC_DWELL_S 12u
+#define SC_MAX_CYCLES 2u
 
 /* The live base of libObj.so. The needle is a literal in its own function, so
  * this parser keeps the shape the build gate checks. */
