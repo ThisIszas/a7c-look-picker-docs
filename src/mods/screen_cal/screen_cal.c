@@ -77,6 +77,7 @@
 #define SC_DEFAULT_SLOPE 0x00000000u
 
 #define SC_LOG_PATH  "/tmp_bt/mods/screen_cal.log"
+#define SC_LOG_KEEP  "/tmp/screen_cal.log"
 #define SC_CFG_PATH  "/tmp_bt/mods/screen_cal.cfg"
 #define SC_MAPS_PATH "/proc/self/maps"
 
@@ -127,6 +128,7 @@ static long sc_sys3(long n, long a, long b, long c)
 #define SC_O_WRONLY  01
 #define SC_O_CREAT   0100
 #define SC_O_APPEND  02000
+#define SC_O_TRUNC   01000
 
 /* ---- string helpers --------------------------------------------------- */
 static char *sc_put_str(char *d, const char *s)
@@ -152,6 +154,9 @@ static void sc_set_text(const char *s)
 }
 
 /* ---- logging ---------------------------------------------------------- */
+/* The RAM tmpfs copy is lost on every reboot, so the trace is written to the
+ * persistent vfat partition as well: that is the copy we read back after the
+ * cold boot that a real test needs. */
 static void sc_log_raw(const char *buf, int len)
 {
     long fd = sc_sys3(SC_SYS_OPEN, (long)SC_LOG_PATH,
@@ -160,6 +165,23 @@ static void sc_log_raw(const char *buf, int len)
         sc_sys3(SC_SYS_WRITE, fd, (long)buf, (long)len);
         sc_sys3(SC_SYS_CLOSE, fd, 0, 0);
     }
+    fd = sc_sys3(SC_SYS_OPEN, (long)SC_LOG_KEEP,
+                 SC_O_WRONLY | SC_O_CREAT | SC_O_APPEND, 0644);
+    if (fd >= 0) {
+        sc_sys3(SC_SYS_WRITE, fd, (long)buf, (long)len);
+        sc_sys3(SC_SYS_CLOSE, fd, 0, 0);
+    }
+}
+
+/* Each ON starts a fresh trace, so a later run is never mixed with an old one. */
+static void sc_log_reset(void)
+{
+    long fd = sc_sys3(SC_SYS_OPEN, (long)SC_LOG_PATH,
+                      SC_O_WRONLY | SC_O_CREAT | SC_O_TRUNC, 0644);
+    if (fd >= 0) { sc_sys3(SC_SYS_CLOSE, fd, 0, 0); }
+    fd = sc_sys3(SC_SYS_OPEN, (long)SC_LOG_KEEP,
+                 SC_O_WRONLY | SC_O_CREAT | SC_O_TRUNC, 0644);
+    if (fd >= 0) { sc_sys3(SC_SYS_CLOSE, fd, 0, 0); }
 }
 
 static void sc_log(const char *tag, uint32_t a, uint32_t b)
@@ -441,6 +463,7 @@ __attribute__((visibility("default")))
 int sc_life(int on)
 {
     SC->magic = SC_MAGIC;
+    if (on) { sc_log_reset(); }
     uint32_t base = SC->base;
     if (!base) {
         base = sc_find_base("/usr/lib/libBizFw.so");
