@@ -241,6 +241,7 @@ FLASH_AUTOEXEC_KNOWN_SHA256 = (
     "9a7683420db545d7526417d3ff8330ac70b717bfed0627c9e233cbc4d53b7bff",  # V5.0 entry (rev 2, the one on the camera right now)
     "e5e15e9e4dab32755f7c7534e72a8f9e94519991055df689e990e3848bc7b70f",  # V5.0 entry (rev 3, installs FocusBracket.mod on every cold boot)
     "922fbdb92c814707076ba5a0292c80598bfd5301db1ec910297cfb962ddfd3f4",  # V5.0 entry (rev 4, focus bracket with the fixed number formatter)
+    "e7271edb1cd64127f01916beb699c794047f49eb77202d8edf1401717d4921e5",  # V5.0 entry (rev 2b, the one that was on the camera before rev 3)
 )
 FLASH_V50_TAR_SHA256 = "31939d8a480a6a6ea70fc0de7047cb620e62da810ef2200724779185989dee31"
 FLASH_V50_START_SHA256 = "da954ab90a4bd3bf679b1c241bbda64e6e648cf7f5ab1d06f4439d35e228a57b"
