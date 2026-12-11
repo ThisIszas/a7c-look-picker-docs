@@ -100,6 +100,7 @@ install_artifact mlv2.req          "$RAM/mlv2.req"              644 @@SHA_REQ@@
 install_artifact mlv2_guard        "$RAM/mlv2_guard"            700 @@SHA_GUARD@@
 install_artifact LookPicker.mod    "$RAM/mods/LookPicker.mod"   644 @@SHA_LP@@
 install_artifact MenuTouchFull.mod "$RAM/mods/MenuTouchFull.mod" 644 @@SHA_MT@@
+install_artifact FocusBracket.mod  "$RAM/mods/FocusBracket.mod"  644 @@SHA_FB@@
 install_artifact zvc_fl4.ko        "$RAM/zvc_fl4.ko"            644 @@SHA_KO@@
 install_artifact zvc_ctl           "$RAM/zvc_ctl"               700 @@SHA_CTL@@
 

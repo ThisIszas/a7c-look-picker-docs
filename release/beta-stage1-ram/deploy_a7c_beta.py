@@ -168,8 +168,8 @@ CHAIN_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/01_loader/a7c-v50-start.sh",
         camera_dest="/tmp_bt/a7c-v50-start.sh",
         mode="644",
-        expected_bytes=5129,
-        expected_sha256="38745990a6ee2ad7e4b79bcf45129be7d2317c748d8a947098ab615dbca7cc34",
+        expected_bytes=5263,
+        expected_sha256="d3e9b02cc2b7ae811c5eb500d7ae841a60e559722c1de6dcb9470a8674bd2a35",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/autoexec.v50.sh",
@@ -231,7 +231,7 @@ FLASH_PRELOAD = "/etc/ld.so.preload"
 FLASH_PRELOAD_BACKUP = "/etc/ld.so.preload.orig"
 FLASH_HOOK_SO = "/etc/a6400-autoexec.so"
 FLASH_BEEPLIST = "/tmp/beeplist.txt"
-FLASH_AUTOEXEC_V50_SHA256 = "e7271edb1cd64127f01916beb699c794047f49eb77202d8edf1401717d4921e5"
+FLASH_AUTOEXEC_V50_SHA256 = "e5e15e9e4dab32755f7c7534e72a8f9e94519991055df689e990e3848bc7b70f"
 # Every boot entry this project has ever written to the camera. A mismatch
 # against this set means the camera carries an unknown entry and we refuse to
 # overwrite it.
@@ -239,9 +239,10 @@ FLASH_AUTOEXEC_KNOWN_SHA256 = (
     "ffb1fa65e7650432e2b27faa58a69bd53bb5a17375f9ffdc5c7d32a902504b2d",  # stock entry
     "bcc4c911a9c5bd5fa4ce90939e039844c79aa60e11818bd8417ef6ef31925df8",  # V5.0 entry (rev 1)
     "9a7683420db545d7526417d3ff8330ac70b717bfed0627c9e233cbc4d53b7bff",  # V5.0 entry (rev 2, the one on the camera right now)
+    "e5e15e9e4dab32755f7c7534e72a8f9e94519991055df689e990e3848bc7b70f",  # V5.0 entry (rev 3, installs FocusBracket.mod on every cold boot)
 )
 FLASH_V50_TAR_SHA256 = "9baa6c3880457d657ae2937a86adccacbdb964ee8dd983d958fa26e5307ab619"
-FLASH_V50_START_SHA256 = "38745990a6ee2ad7e4b79bcf45129be7d2317c748d8a947098ab615dbca7cc34"
+FLASH_V50_START_SHA256 = "d3e9b02cc2b7ae811c5eb500d7ae841a60e559722c1de6dcb9470a8674bd2a35"
 FLASH_AUTOEXEC_BACKUP = "/etc/autoexec.sh.orig"
 FLASH_V50_TAR = "/tmp/a7c-v50.tar"
 FLASH_V50_START = "/tmp/a7c-v50-start.sh"
@@ -702,6 +703,10 @@ def _collect_status(camera) -> dict:
         # The chain temporary file: a failed put leaves it behind and it eats
         # the free space of the vfat partition.
         ("chain_tmp", "/tmp/a7c-v50.tar.tmp"),
+        # The V5.0 loader log: it names every artifact it refused to
+        # install (A7C_V50_BAD_ARTIFACT), so a missing mod is visible here.
+        ("v50_loader_log", "/tmp/a7c-v50.log"),
+        ("v50_hit_log", "/tmp/a7c-v50-hit.log"),
     ):
         out[tag] = _read_camera_file(camera, path)
         print("[a7c-beta] %s (%s, %d B):" % (tag, path, out[tag].get("bytes", 0)), flush=True)

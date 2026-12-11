@@ -69,7 +69,7 @@
 │       ├── deploy_a7c_beta.py   # 独立 Fail-Closed 纯 RAM 部署器
 │       ├── a7c_pack_lut_bundle.py # 零依赖 .cube 转 ZVLOOK01 .bin 打包工具
 │       ├── DEPLOY_FOR_AGENT.md  # 同根目录 Agent 部署手册
-│       ├── MANIFEST.sha256      # 10 份产物精确 SHA-256 校验清单（7 份基础载荷 + 3 份持久开机链）
+│       ├── MANIFEST.sha256      # 13 份产物精确 SHA-256 校验清单（9 份基础载荷 + 3 份持久开机链 + 1 份 MIT 声明）
 │       ├── requirements.txt     # 极简 3 依赖（pyusb / libusb-package / pycryptodomex）
 │       ├── payloads/            # 分类产物：01_loader/ · 02_mods/ · 03_lut_kernel/
 │       └── vendor_usb/          # 内置 MIT USB 通信层（Sony-PMCA-RE + zv-e10-toolkit）
