@@ -43,6 +43,16 @@
  * All setters return 0 when the display service took the message and 1 when
  * it did not.
  *
+ * That last sentence is only true for setPanelColor, which reports the
+ * result of the send. setPanelBrightness and setPanelBrightnessSlope return
+ * the category id of the message they built, so their return code says
+ * nothing about the result and must not be read as a rejection.
+ *
+ * The channel id of the VdfCh object decides whether the display service
+ * sees the message at all. The service answers on channel 41. A setter that
+ * runs on another channel is silently dropped: the send still succeeds and
+ * the panel never changes.
+ *
  * One press pushes ONE variant and leaves it applied. The variants are listed
  * in SC_VARIANTS and the press counter picks the next one, so a single cold
  * boot sweeps the candidates: which panel parameter the display service really
@@ -84,6 +94,8 @@
 #define BIZ_SET_PANEL_SLOPE 0x00037ca9u
 #define BIZ_SET_PANEL_LRMIX 0x00037e75u
 #define BIZ_GET_PANEL_LRMIX 0x00037f65u
+#define BIZ_SET_PANEL_OUT 0x00037349u
+#define BIZ_SET_DISPLAY_QUALITY 0x00037d91u
 
 #define SC_VDFCH_SIZE   40u
 
@@ -115,6 +127,8 @@
 #define SC_K_SLOPE  2u
 #define SC_K_LRMIX  3u
 #define SC_K_BASE   4u
+#define SC_K_OUT    5u
+#define SC_K_DQ     6u
 
 struct sc_variant {
     uint32_t kind;
@@ -125,25 +139,54 @@ struct sc_variant {
 };
 
 /*
- * The brightness pair is the control group: it has to move the panel, and if
- * it does not then nothing this mod writes reaches the screen at all. The
- * colour variants walk the panel colour index away from the value the camera
- * uses, because that index is the only colour parameter the camera itself
- * drives. The last variant puts the baseline back.
+ * The sweep.
+ *
+ * The channel id is the point of this round. The display service answers on
+ * channel 41 - every getter works there - but the previous round ran the
+ * pair setters on channel 42, where the service dropped the messages. Only
+ * the LR mix entry, the one that used 41, had any effect: it was written
+ * and it was read back. The first entry is the control group that repeats a
+ * working write on channel 42, so the log can prove which of the two
+ * differences mattered.
+ *
+ * The brightness values are small on purpose. The service reads the panel
+ * brightness back as 6 for the screen and 4 for the viewfinder, so the
+ * value is a step index and not a percentage.
+ *
+ * The colour index the camera writes at start up is 3 for the panel and 7
+ * for the viewfinder, but the service reads 7 and 7 back, so the whole
+ * index range is swept with the viewfinder held at 7.
+ *
+ * The panel out command (0x0100) is the one that carries the colour
+ * temperature on the RTOS side, and the display quality command (0x010e) is
+ * the only other display parameter the camera never drives itself. Their
+ * payload bytes are swept around the value the panel out read back,
+ * which is 1, 0, 0.
  */
-static const struct sc_variant SC_VARIANTS[12] = {
-    { SC_K_BRIGHT, 42u, 0x0fu, 0x0fu, 0x00000000u },
-    { SC_K_BRIGHT, 42u, 0x64u, 0x64u, 0x00000000u },
-    { SC_K_COLOR,  42u, 0x00u, 0x07u, 0x00000000u },
-    { SC_K_COLOR,  42u, 0x01u, 0x07u, 0x00000000u },
-    { SC_K_COLOR,  42u, 0x02u, 0x07u, 0x00000000u },
-    { SC_K_COLOR,  42u, 0x04u, 0x07u, 0x00000000u },
-    { SC_K_COLOR,  42u, 0x05u, 0x07u, 0x00000000u },
-    { SC_K_COLOR,  42u, 0x06u, 0x07u, 0x00000000u },
-    { SC_K_SLOPE,  42u, 0x40u, 0x40u, 0x00000000u },
-    { SC_K_SLOPE,  42u, 0x00u, 0x00u, 0x00000000u },
-    { SC_K_LRMIX,  41u, 0xffu, 0x00u, 0x00000000u },
-    { SC_K_BASE,   42u, 0x00u, 0x00u, 0x00000000u },
+static const struct sc_variant SC_VARIANTS[23] = {
+    { SC_K_BRIGHT, 42u, 0x02u, 0x02u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x00u, 0x07u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x01u, 0x07u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x02u, 0x07u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x03u, 0x07u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x04u, 0x07u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x05u, 0x07u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x06u, 0x07u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x07u, 0x07u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x08u, 0x08u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x05u, 0x05u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x04u, 0x04u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x03u, 0x03u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x02u, 0x02u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x01u, 0x01u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x0fu, 0x0fu, 0x00000000u },
+    { SC_K_SLOPE, 41u, 0x40u, 0x40u, 0x00000000u },
+    { SC_K_LRMIX, 41u, 0xffu, 0x00u, 0x00000000u },
+    { SC_K_OUT, 41u, 0x01u, 0x00u, 0x00000000u },
+    { SC_K_OUT, 41u, 0x00u, 0x01u, 0x00000000u },
+    { SC_K_DQ, 41u, 0x01u, 0x00u, 0x00000000u },
+    { SC_K_DQ, 41u, 0x02u, 0x00u, 0x00000000u },
+    { SC_K_BASE, 41u, 0x00u, 0x00u, 0x00000000u },
 };
 #define SC_NVARIANTS (sizeof(SC_VARIANTS) / sizeof(SC_VARIANTS[0]))
 
@@ -183,6 +226,8 @@ struct sc_state {
     uint32_t map_rc;         /* open() result of /proc/self/maps */
     uint32_t map_bytes;      /* bytes read out of the maps file */
     uint32_t elf_ok;         /* the base really starts with the ELF magic */
+    uint32_t base_col0;
+    uint32_t base_col1;
     uint32_t reserved[1];
 };
 
@@ -567,6 +612,16 @@ static void sc_build_set_pair(uint8_t *b, uint32_t a, uint32_t b2)
     b[9] = (uint8_t)b2;
 }
 
+/* The panel out command takes three payload bytes, the display quality
+ * command only looks at the first one. */
+static void sc_build_set_triple(uint8_t *b, uint32_t a, uint32_t b2, uint32_t c)
+{
+    sc_zero(b, SC_LEN_SET_PAIR);
+    b[8] = (uint8_t)a;
+    b[9] = (uint8_t)b2;
+    b[10] = (uint8_t)c;
+}
+
 /* ---- the VdfCh session ------------------------------------------------ */
 typedef void (*sc_ctor_fn)(void *self, unsigned cid);
 typedef void (*sc_dtor_fn)(void *self);
@@ -604,6 +659,8 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
     sc_set_pair_fn set_color = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_COLOR);
     sc_set_pair_fn set_bright = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_BRIGHTNESS);
     sc_set_pair_fn set_slope = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_SLOPE);
+    sc_set_pair_fn set_out = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_OUT);
+    sc_set_pair_fn set_dq = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_DISPLAY_QUALITY);
 
     sc_zero(vg, SC_VDFCH_SIZE);
     sc_zero(vs, SC_VDFCH_SIZE);
@@ -640,6 +697,8 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
         SC->base_mix = lrmix[8];
         SC->base_br0 = bright[8];
         SC->base_br1 = bright[9];
+        SC->base_col0 = color[8];
+        SC->base_col1 = color[9];
         SC->base_valid = 1u;
     }
 
@@ -648,7 +707,11 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
     if (SC->base_valid) {
         sc_build_set_pair(setbuf, SC->base_br0, SC->base_br1);
         SC->rc_restore = (uint32_t)set_bright(vs, setbuf);
-        sc_build_set_pair(setbuf, SC_BASE_PANEL_COLOR, SC_BASE_EVF_COLOR);
+        if (SC->base_valid) {
+            sc_build_set_pair(setbuf, SC->base_col0, SC->base_col1);
+        } else {
+            sc_build_set_pair(setbuf, SC_BASE_PANEL_COLOR, SC_BASE_EVF_COLOR);
+        }
         (void)set_color(vs, setbuf);
         if (v->kind != SC_K_LRMIX) {
             sc_build_set_lrmix(setbuf, SC->base_mix, 0u, 0u);
@@ -671,6 +734,12 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
     } else if (v->kind == SC_K_LRMIX) {
         sc_build_set_lrmix(setbuf, v->a, v->b, v->c);
         SC->rc_set = (uint32_t)set_lrmix(vs, setbuf);
+    } else if (v->kind == SC_K_OUT) {
+        sc_build_set_triple(setbuf, v->a, v->b, v->c);
+        SC->rc_set = (uint32_t)set_out(vs, setbuf);
+    } else if (v->kind == SC_K_DQ) {
+        sc_build_set_triple(setbuf, v->a, v->b, v->c);
+        SC->rc_set = (uint32_t)set_dq(vs, setbuf);
     } else if (v->kind == SC_K_BASE) {
         /* Nothing new: the restore above already put everything back. */
         SC->rc_set = 0u;
