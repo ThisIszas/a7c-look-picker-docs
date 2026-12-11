@@ -251,6 +251,7 @@ FLASH_AUTOEXEC_KNOWN_SHA256 = (
     "922fbdb92c814707076ba5a0292c80598bfd5301db1ec910297cfb962ddfd3f4",  # V5.0 entry (rev 4, focus bracket with the fixed number formatter)
     "3cbfa59dfa986370b80366ff451e7c9f3b92dc909a5c17f02c977f64438d0368",  # V5.0 entry (rev 5, adds ScreenCal.mod to the boot bundle)
     "6278d92beecd1fa9af31322b8bc3a8ac2f0c41840f79680821ade0ddc36893b3",  # V5.0 entry (rev 6, ScreenCal with the parameter sweep)
+    "ac7c71b89338e3ef8bf4475ee6edeb0f1ef1b694b73e4a42b928bad55bbb2c9a",  # V5.0 entry (rev 7, ScreenCal with the fixed maps parser)
     "e7271edb1cd64127f01916beb699c794047f49eb77202d8edf1401717d4921e5",  # V5.0 entry (rev 2b, the one that was on the camera before rev 3)
 )
 FLASH_V50_TAR_SHA256 = "62a1abd3cbec6d4f0f8286b52574420717052a2da18a00321166eb51810287fb"
