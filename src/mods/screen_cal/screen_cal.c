@@ -95,7 +95,8 @@
 #define BIZ_SET_PANEL_LRMIX 0x00037e75u
 #define BIZ_GET_PANEL_LRMIX 0x00037f65u
 #define BIZ_SET_PANEL_OUT 0x00037349u
-#define BIZ_SET_DISPLAY_QUALITY 0x00037d91u
+/* setDisplayQuality (0x010e) FREEZES the camera on the a7C: the log stops
+ * inside the call itself. It is deliberately not referenced anywhere. */
 
 #define SC_VDFCH_SIZE   40u
 
@@ -128,7 +129,6 @@
 #define SC_K_LRMIX  3u
 #define SC_K_BASE   4u
 #define SC_K_OUT    5u
-#define SC_K_DQ     6u
 
 struct sc_variant {
     uint32_t kind;
@@ -163,29 +163,36 @@ struct sc_variant {
  * payload bytes are swept around the value the panel out read back,
  * which is 1, 0, 0.
  */
-static const struct sc_variant SC_VARIANTS[23] = {
+static const struct sc_variant SC_VARIANTS[24] = {
+    /* control group: the channel that dropped it before */
     { SC_K_BRIGHT, 42u, 0x02u, 0x02u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x00u, 0x07u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x01u, 0x07u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x02u, 0x07u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x03u, 0x07u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x04u, 0x07u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x05u, 0x07u, 0x00000000u },
-    { SC_K_COLOR, 41u, 0x06u, 0x07u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x07u, 0x07u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x08u, 0x08u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x05u, 0x05u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x04u, 0x04u, 0x00000000u },
+    /* the brightness steps the service accepts (1..3) */
     { SC_K_BRIGHT, 41u, 0x03u, 0x03u, 0x00000000u },
     { SC_K_BRIGHT, 41u, 0x02u, 0x02u, 0x00000000u },
     { SC_K_BRIGHT, 41u, 0x01u, 0x01u, 0x00000000u },
-    { SC_K_BRIGHT, 41u, 0x0fu, 0x0fu, 0x00000000u },
-    { SC_K_SLOPE, 41u, 0x40u, 0x40u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, 0x04u, 0x04u, 0x00000000u },
+    /* the panel colour index, both targets at the same value */
+    { SC_K_COLOR, 41u, 0x00u, 0x00u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x01u, 0x01u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x02u, 0x02u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x03u, 0x03u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x04u, 0x04u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x05u, 0x05u, 0x00000000u },
+    { SC_K_COLOR, 41u, 0x06u, 0x06u, 0x00000000u },
+    /* the mix, the one write the service took before */
     { SC_K_LRMIX, 41u, 0xffu, 0x00u, 0x00000000u },
+    /* the panel out command: byte 8 is the on/off flag and byte 9
+     * is the candidate colour temperature */
     { SC_K_OUT, 41u, 0x01u, 0x00u, 0x00000000u },
-    { SC_K_OUT, 41u, 0x00u, 0x01u, 0x00000000u },
-    { SC_K_DQ, 41u, 0x01u, 0x00u, 0x00000000u },
-    { SC_K_DQ, 41u, 0x02u, 0x00u, 0x00000000u },
+    { SC_K_OUT, 41u, 0x01u, 0x01u, 0x00000000u },
+    { SC_K_OUT, 41u, 0x01u, 0x02u, 0x00000000u },
+    { SC_K_OUT, 41u, 0x01u, 0x03u, 0x00000000u },
+    { SC_K_OUT, 41u, 0x01u, 0x04u, 0x00000000u },
+    { SC_K_OUT, 41u, 0x01u, 0x05u, 0x00000000u },
+    { SC_K_OUT, 41u, 0x01u, 0x06u, 0x00000000u },
+    { SC_K_OUT, 41u, 0x01u, 0x07u, 0x00000000u },
+    { SC_K_OUT, 41u, 0x01u, 0x00u, 0x00000001u },
+    { SC_K_OUT, 41u, 0x01u, 0x00u, 0x00000002u },
     { SC_K_BASE, 41u, 0x00u, 0x00u, 0x00000000u },
 };
 #define SC_NVARIANTS (sizeof(SC_VARIANTS) / sizeof(SC_VARIANTS[0]))
@@ -228,6 +235,11 @@ struct sc_state {
     uint32_t elf_ok;         /* the base really starts with the ELF magic */
     uint32_t base_col0;
     uint32_t base_col1;
+    uint32_t auto_run;       /* the worker thread is running */
+    uint32_t auto_idx;       /* the variant the worker is on */
+    uint32_t auto_cycles;    /* how many times the table was walked */
+    uint32_t auto_captured;  /* the baseline was taken */
+    uint32_t obj_base;       /* live base of libObj.so */
     uint32_t reserved[1];
 };
 
@@ -660,7 +672,6 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
     sc_set_pair_fn set_bright = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_BRIGHTNESS);
     sc_set_pair_fn set_slope = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_SLOPE);
     sc_set_pair_fn set_out = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_OUT);
-    sc_set_pair_fn set_dq = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_DISPLAY_QUALITY);
 
     sc_zero(vg, SC_VDFCH_SIZE);
     sc_zero(vs, SC_VDFCH_SIZE);
@@ -737,9 +748,7 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
     } else if (v->kind == SC_K_OUT) {
         sc_build_set_triple(setbuf, v->a, v->b, v->c);
         SC->rc_set = (uint32_t)set_out(vs, setbuf);
-    } else if (v->kind == SC_K_DQ) {
-        sc_build_set_triple(setbuf, v->a, v->b, v->c);
-        SC->rc_set = (uint32_t)set_dq(vs, setbuf);
+} else if (v->kind == 99u) {
     } else if (v->kind == SC_K_BASE) {
         /* Nothing new: the restore above already put everything back. */
         SC->rc_set = 0u;
@@ -782,12 +791,145 @@ static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
 /* The first press of a boot starts a fresh trace; later presses append. */
 static void sc_log_reset(void)
 {
+    /* The RAM copy is per boot and is thrown away. The persistent copy is
+     * never truncated: a mistake on the camera must not destroy the trace
+     * of the session that produced it. The session is marked instead. */
     long fd = sc_open_flags(SC_LOG_PATH, SC_O_WRONLY | SC_O_CREAT | SC_O_TRUNC, 0644);
     if (fd >= 0) { sc_close_fd(fd); }
-    fd = sc_open_flags(SC_LOG_KEEP, SC_O_WRONLY | SC_O_CREAT | SC_O_TRUNC, 0644);
-    if (fd >= 0) { sc_close_fd(fd); }
+    sc_log_raw("=== new session ===\n", 20);
 }
 
+/* ---- the auto cycle ----------------------------------------------------
+ *
+ * One press starts a worker thread that walks the variant table on its own,
+ * one variant every few seconds. The user then only has to watch the live
+ * view: every step is logged with the uptime of the camera, so a change that
+ * was seen at a certain moment can be matched to the variant that was live
+ * at that moment.
+ *
+ * The thread comes out of libObj.so: pthread_create is read from the GOT slot
+ * the loader filled in, the same way the focus bracket mod starts its own
+ * worker.
+ */
+#define NR_NANOSLEEP 162
+#define GOT_PTHREAD_CREATE 0x013D065Cu
+#define SC_DWELL_S 6u
+#define SC_MAX_CYCLES 3u
+
+/* The live base of libObj.so. The needle is a literal in its own function, so
+ * this parser keeps the shape the build gate checks. */
+static __attribute__((noinline)) uint32_t sc_find_base_obj(void)
+{
+    char chunk[4096];
+    char line[256];
+    long used = 0;
+    uint32_t base = 0;
+    long fd = sc_open_flags(SC_MAPS_PATH, 0, 0);
+    if (fd < 0) { return 0; }
+    for (;;) {
+        long n = sc_read_fd(fd, chunk, (long)sizeof(chunk));
+        if (n <= 0) { break; }
+        for (long i = 0; i < n; i++) {
+            char c = chunk[i];
+            if (c == 0x0a) {
+                line[used] = 0;
+                used = 0;
+                if (sc_line_has(line, "libObj.so")) {
+                    base = sc_line_base(line);
+                    if (base) { break; }
+                }
+            } else if (used < (long)sizeof(line) - 1) {
+                line[used++] = c;
+            }
+        }
+        if (base) { break; }
+    }
+    sc_close_fd(fd);
+    return base;
+}
+
+/* Sleep with the nanosleep syscall. No division: a mod cannot link libgcc,
+ * so every number here is computed without one. */
+static void sc_sleep_s(uint32_t sec)
+{
+    long ts[2];
+    ts[0] = (long)sec;
+    ts[1] = 0;
+    sc_sys3(NR_NANOSLEEP, (long)ts, 0, 0);
+}
+
+/* The uptime of the camera in whole seconds, so the log can be lined up with
+ * what the user saw. */
+static uint32_t sc_uptime(void)
+{
+    char buf[32];
+    uint32_t v = 0;
+    long fd = sc_open_flags("/proc/uptime", 0, 0);
+    if (fd < 0) { return 0; }
+    long n = sc_read_fd(fd, buf, (long)sizeof(buf));
+    sc_close_fd(fd);
+    if (n <= 0) { return 0; }
+    for (long i = 0; i < n; i++) {
+        char c = buf[i];
+        if (c >= 0x30 && c <= 0x39) { v = v * 10u + (uint32_t)(c - 0x30); }
+        else { break; }
+    }
+    return v;
+}
+
+static void *sc_worker(void *arg)
+{
+    uint32_t base = SC->base;
+    uint32_t idx = 0;
+    (void)arg;
+    for (;;) {
+        struct sc_variant v;
+        v.kind = SC_VARIANTS[idx].kind;
+        v.cid = SC_VARIANTS[idx].cid;
+        v.a = SC_VARIANTS[idx].a;
+        v.b = SC_VARIANTS[idx].b;
+        v.c = SC_VARIANTS[idx].c;
+        if (sc_load_config(&v)) { SC->cfg_used = 1; } else { SC->cfg_used = 0; }
+        SC->auto_idx = idx;
+        sc_set_step_text(idx, (uint32_t)SC_NVARIANTS, v.kind, v.a, v.b);
+        sc_log("up", sc_uptime(), idx);
+        sc_log("auto", idx, SC->auto_cycles);
+        sc_session(base, &v, SC->auto_captured == 0u);
+        SC->auto_captured = 1u;
+        sc_sleep_s(SC_DWELL_S);
+        idx++;
+        while (idx >= (uint32_t)SC_NVARIANTS) {
+            idx -= (uint32_t)SC_NVARIANTS;
+            SC->auto_cycles++;
+            if (SC->auto_cycles >= SC_MAX_CYCLES) {
+                sc_log("auto_done", SC->auto_cycles, SC->auto_idx);
+                SC->auto_run = 0;
+                sc_set_text("SC done");
+                return 0;
+            }
+        }
+    }
+}
+
+static int sc_start_auto(void)
+{
+    int (*pthread_create)(uint32_t *, const void *, void *(*)(void *), void *);
+    uint32_t th = 0;
+    uint32_t obj = SC->obj_base;
+    if (!obj) {
+        obj = sc_find_base_obj();
+        SC->obj_base = obj;
+    }
+    if (!obj) { return -1; }
+    pthread_create = (int (*)(uint32_t *, const void *, void *(*)(void *), void *))
+                     *(volatile uint32_t *)(uintptr_t)(obj + GOT_PTHREAD_CREATE);
+    if (!pthread_create) { return -2; }
+    if (pthread_create(&th, 0, sc_worker, 0)) { return -3; }
+    SC->auto_run = 1;
+    SC->auto_captured = 0;
+    SC->auto_cycles = 0;
+    return 0;
+}
 __attribute__((visibility("default")))
 int sc_life(int on)
 {
@@ -812,30 +954,25 @@ int sc_life(int on)
         return -1;
     }
     if (on) {
-        struct sc_variant v;
-        /* No % here: gcc turns a modulo by a constant into a call to
-         * __aeabi_uidivmod, and a mod cannot link libgcc. */
-        uint32_t idx = SC->press - 1u;
-        while (idx >= (uint32_t)SC_NVARIANTS) { idx -= (uint32_t)SC_NVARIANTS; }
-        v.kind = SC_VARIANTS[idx].kind;
-        v.cid = SC_VARIANTS[idx].cid;
-        v.a = SC_VARIANTS[idx].a;
-        v.b = SC_VARIANTS[idx].b;
-        v.c = SC_VARIANTS[idx].c;
-        if (sc_load_config(&v)) {
-            SC->cfg_used = 1;
-            idx = 0xffffu;
+        int arc = 0;
+        if (!SC->auto_run) { arc = sc_start_auto(); }
+        sc_log("auto_start", (uint32_t)arc, SC->auto_idx);
+        if (arc != 0) {
+            /* No worker thread: fall back to one manual step, so a test is
+             * still possible when the thread cannot be started. */
+            struct sc_variant v;
+            uint32_t idx = SC->press - 1u;
+            while (idx >= (uint32_t)SC_NVARIANTS) { idx -= (uint32_t)SC_NVARIANTS; }
+            v.kind = SC_VARIANTS[idx].kind;
+            v.cid = SC_VARIANTS[idx].cid;
+            v.a = SC_VARIANTS[idx].a;
+            v.b = SC_VARIANTS[idx].b;
+            v.c = SC_VARIANTS[idx].c;
+            sc_log("press", idx, SC->press);
+            sc_log("var", v.kind, (v.a << 16) | (v.b & 0xffffu));
+            sc_set_step_text(idx, (uint32_t)SC_NVARIANTS, v.kind, v.a, v.b);
+            sc_session(base, &v, SC->press == 1u);
         }
-        SC->last_cid = v.cid;
-        SC->last_kind = v.kind;
-        SC->last_a = v.a;
-        SC->last_b = v.b;
-        SC->last_c = v.c;
-        sc_log("press", idx, SC->press);
-        sc_log("var", v.kind, (v.a << 16) | (v.b & 0xffffu));
-        if (SC->cfg_used) { sc_set_text("SC cfg"); }
-        else { sc_set_step_text(idx, (uint32_t)SC_NVARIANTS, v.kind, v.a, v.b); }
-        sc_session(base, &v, SC->press == 1u);
     }
     return 0;
 }
