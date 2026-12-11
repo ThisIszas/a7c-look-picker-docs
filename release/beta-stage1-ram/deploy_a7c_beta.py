@@ -85,7 +85,7 @@ class PayloadSpec:
     expected_sha256: str
 
 
-# Locked Stage 1 Beta manifest (total = 164856 B = 161.0 KiB)
+# Locked Stage 1 Beta manifest (total = 168,660 B = 164.7 KiB)
 BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
     PayloadSpec(
         rel_src="payloads/01_loader/mlv2_guard_compact.elf",
@@ -105,8 +105,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/01_loader/core.bin",
         camera_dest="/tmp_bt/mlv2/core.bin",
         mode="644",
-        expected_bytes=15936,
-        expected_sha256="7c4043176c0efac28b1a6820bf8ed3186f395f5e1cd1c183b1d7ebe808eb8c1d",
+        expected_bytes=15876,
+        expected_sha256="1fe053819837271dcccd1069b659e97000efcd6f95b18f0807c92b5a89bdb186",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/a7c_soundhook_compact.elf",
@@ -114,13 +114,6 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         mode="700",
         expected_bytes=13492,
         expected_sha256="846f5608ba4a49d03b6b6a8be8fcecbdce33a3be3b3d1951e6e7c65a368c5cda",
-    ),
-    PayloadSpec(
-        rel_src="payloads/02_mods/ShutterSound.mod",
-        camera_dest="/tmp_bt/mods/ShutterSound.mod",
-        mode="644",
-        expected_bytes=708,
-        expected_sha256="27211e2d045a0638c52d46015452cd3e167a975ec5d4022bbf5239cc2894416d",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/MenuTouchFull.mod",

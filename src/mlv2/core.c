@@ -933,7 +933,6 @@ static const Registry MLV2_REGISTRY[] = {
     { "LookPicker.mod",    "滤镜与外观", "image" },
     { "FocusBracket.mod",  "对焦包围",   "image" },
     { "ScreenCal.mod",     "屏幕校色",   "image" },
-    { "ShutterSound.mod",  "快门声",     "sound" },
     { "MenuTouchFull.mod", "菜单触控",   "input" },
 };
 #define MLV2_REGISTRY_N ((uint32_t)(sizeof(MLV2_REGISTRY) / sizeof(MLV2_REGISTRY[0])))
