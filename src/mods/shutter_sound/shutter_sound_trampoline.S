@@ -15,6 +15,9 @@
 @ The 12 byte window ends in the middle of that 4 byte blx, so this trampoline
 @ performs the allocation itself (by absolute PLT address, a relocated word)
 @ and continues at +0x47ca3a, which is where the original code resumes.
+@ The resume address carries bit 0 (Thumb), exactly like the working
+@ look_picker trampoline: an even address would leave Thumb state and run the
+@ Thumb code as ARM - that is what froze the camera in v1.
 .balign 4
 .global ss_shutter_trampoline
 .hidden ss_shutter_trampoline
@@ -24,13 +27,11 @@ ss_shutter_trampoline:
     push.w {r4, r5, r6, r7, r8, lr}
     mov   r4, r0
     mov   r5, r1
-    movs  r0, #2                  @ BEEP_ID_SHA
-    ldr   r1, .Lbeep_play
-    blx   r1
+    bl    ss_shot                @ the beep itself, on the model thread
     mov   r0, r4
     mov   r1, r5
     pop.w {r4, r5, r6, r7, r8, lr}
-    @ replay the twelve original bytes
+    @ replay the original prologue
     push.w {r4, r5, r6, r7, r8, lr}   @ stmdb sp!, {r4-r8, lr}
     mov   r5, r0                     @ mov r5, r0
     add   r7, sp, #0                 @ add r7, sp, #0
@@ -39,26 +40,27 @@ ss_shutter_trampoline:
     blx   r2                         @ the original blx
     ldr   pc, .L_back_to_capture      @ the original code resumes at +0x47ca3a
 .align 2
-.Lbeep_play:
-    .word 0x05d00000 + 0x41f81f   @ libObj.so AppWidgetBase::beepPlay(int)
-.align 2
 .Lnew_plt:
     .word 0x155e6000 + 0x181770   @ viewUnified2.so operator new() PLT stub
 .align 2
 .L_back_to_capture:
-    .word 0x155e6000 + 0x47ca3a   @ viewUnified2.so startStillCapture + 14
+    .word 0x155e6000 + 0x47ca3b   @ viewUnified2.so startStillCapture + 15 (Thumb)
 
-@ Play one beep row of the camera beep table (id in r0).
+@ Play one beep row of the camera beep table.
+@ AppWidgetBase::beepPlay(int) takes the id in r1, r0 is the unused widget
+@ pointer: v1 had the two the wrong way round, so the sound engine got the
+@ address of beepPlay as the beep id and looked up a row that does not exist.
 .balign 4
 .global ss_beep_play
 .hidden ss_beep_play
 .thumb_func
 ss_beep_play:
-    ldr   r1, .Lbeep_play2
-    blx   r1
+    mov   r1, r0
+    ldr   r0, .Lbeep_play
+    blx   r0
     bx    lr
 .align 2
-.Lbeep_play2:
+.Lbeep_play:
     .word 0x05d00000 + 0x41f81f   @ libObj.so AppWidgetBase::beepPlay(int)
 
 .section .note.GNU-stack,"",%progbits
