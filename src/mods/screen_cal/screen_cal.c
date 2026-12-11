@@ -146,13 +146,16 @@ struct sc_variant {
  *
  * So the only screen parameter this body really offers is the panel
  * brightness, and that is what the control does: one press moves one
- * step up the cycle, automatic, 1, 2, 3, automatic ...
+ * step up the cycle, 1, 2, 3, automatic, 1, 2, 3, automatic ... The
+ * cycle starts at the darkest level so that the very first press
+ * is visible; the automatic level is where the camera sits by
+ * default and is the last step of the cycle.
  */
 static const struct sc_variant SC_VARIANTS[4] = {
-    { SC_K_BRIGHT, 41u, SC_LEVEL_AUTO, SC_LEVEL_AUTO, 0x00000000u },
     { SC_K_BRIGHT, 41u, 0x01u, 0x01u, 0x00000000u },
     { SC_K_BRIGHT, 41u, 0x02u, 0x02u, 0x00000000u },
     { SC_K_BRIGHT, 41u, 0x03u, 0x03u, 0x00000000u },
+    { SC_K_BRIGHT, 41u, SC_LEVEL_AUTO, SC_LEVEL_AUTO, 0x00000000u },
 };
 #define SC_NVARIANTS (sizeof(SC_VARIANTS) / sizeof(SC_VARIANTS[0]))
 
