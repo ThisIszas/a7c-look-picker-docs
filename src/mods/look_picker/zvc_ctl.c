@@ -124,7 +124,11 @@ static int zvc_put(const char *src, const char *dst) {
         write_str(2, "\n");
         return -1;
     }
-    long dfd = sc3(SYS_OPEN, (long)tmp, ZVC_O_WRONLY | ZVC_O_CREAT | ZVC_O_TRUNC, 0644);
+    /* The a7C vfat answers ENOENT for open(O_WRONLY|O_CREAT|O_TRUNC) on a path
+     * that does not exist yet, so the temporary file is created exclusively
+     * and an old temporary of the same name goes first. */
+    (void)sc3(SYS_UNLINK, (long)tmp, 0, 0);
+    long dfd = sc3(SYS_OPEN, (long)tmp, ZVC_O_WRONLY | ZVC_O_CREAT | ZVC_O_EXCL, 0644);
     if (dfd < 0) {
         (void)sc3(SYS_CLOSE, sfd, 0, 0);
         write_str(2, "ZVC_PUT_OPEN_DST failed");
@@ -164,10 +168,15 @@ static int zvc_put(const char *src, const char *dst) {
     (void)sc3(SYS_CLOSE, dfd, 0, 0);
     (void)sc3(SYS_CLOSE, sfd, 0, 0);
     if (sc3(SYS_RENAME, (long)tmp, (long)dst, 0) < 0) {
+        /* A vfat mount that refuses to rename over an existing file: drop the
+         * old destination and try once more. */
+        (void)sc3(SYS_UNLINK, (long)dst, 0, 0);
+        if (sc3(SYS_RENAME, (long)tmp, (long)dst, 0) < 0) {
         write_str(2, "ZVC_PUT_RENAME failed");
         write_errno(2, -1);
         write_str(2, "\n");
         return -5;
+        }
     }
     write_str(1, "ZVC_PUT_OK bytes=");
     write_i32(1, (int32_t)total);

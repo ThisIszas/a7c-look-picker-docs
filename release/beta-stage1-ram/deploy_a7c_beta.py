@@ -85,7 +85,7 @@ class PayloadSpec:
     expected_sha256: str
 
 
-# Locked Stage 1 Beta manifest (total = 171,876 B = 167.8 KiB)
+# Locked Stage 1 Beta manifest (total = 172,008 B = 168.0 KiB)
 BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
     PayloadSpec(
         rel_src="payloads/01_loader/mlv2_guard_compact.elf",
@@ -147,8 +147,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/03_lut_kernel/zvc_ctl.elf",
         camera_dest="/tmp_bt/zvc_ctl",
         mode="700",
-        expected_bytes=41032,
-        expected_sha256="804748acf5052f061537593a9840f383144f09f3fa5a1164279c31964e72cb63",
+        expected_bytes=41164,
+        expected_sha256="7082f58ce22c5c5d0913645d944e86206ed700c7b7ecea33ab35c513b026f12d",
     ),
 )
 
@@ -162,21 +162,21 @@ CHAIN_PAYLOADS: tuple[PayloadSpec, ...] = (
         camera_dest="/tmp_bt/a7c-v50.tar",
         mode="644",
         expected_bytes=174080,
-        expected_sha256="4959d6520b56e34de7cd4f7d4447a071908bbd90fd42d365a699bea65c52f3a3",
+        expected_sha256="e766603a95c82a76051d14c1fb627c063cb6ddc997651a0ac90f4d730fea413a",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/a7c-v50-start.sh",
         camera_dest="/tmp_bt/a7c-v50-start.sh",
         mode="644",
         expected_bytes=5129,
-        expected_sha256="c94ad9226a4ed23f87e51a9c8f1d2376e0aab472356d54c2a1e60f1bdeed46f1",
+        expected_sha256="7cc1b9512e650d69cc27a5b5fff5f12d8cfe3d7a6de889efb881d4175fa1a7c7",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/autoexec.v50.sh",
         camera_dest="/tmp_bt/autoexec.v50.sh",
         mode="644",
         expected_bytes=962,
-        expected_sha256="2d1a68210551325b807da02a9f7a6f9623bfb83c22b0ed0e99d009aaa8123abc",
+        expected_sha256="69d28660baf180e94bda844e6d35142e4950a4ac3f9699819ed23a625ff0dfda",
     ),
 )
 
@@ -231,7 +231,7 @@ FLASH_PRELOAD = "/etc/ld.so.preload"
 FLASH_PRELOAD_BACKUP = "/etc/ld.so.preload.orig"
 FLASH_HOOK_SO = "/etc/a6400-autoexec.so"
 FLASH_BEEPLIST = "/tmp/beeplist.txt"
-FLASH_AUTOEXEC_V50_SHA256 = "2d1a68210551325b807da02a9f7a6f9623bfb83c22b0ed0e99d009aaa8123abc"
+FLASH_AUTOEXEC_V50_SHA256 = "69d28660baf180e94bda844e6d35142e4950a4ac3f9699819ed23a625ff0dfda"
 # Every boot entry this project has ever written to the camera. A mismatch
 # against this set means the camera carries an unknown entry and we refuse to
 # overwrite it.
@@ -240,8 +240,8 @@ FLASH_AUTOEXEC_KNOWN_SHA256 = (
     "bcc4c911a9c5bd5fa4ce90939e039844c79aa60e11818bd8417ef6ef31925df8",  # V5.0 entry (rev 1)
     "9a7683420db545d7526417d3ff8330ac70b717bfed0627c9e233cbc4d53b7bff",  # V5.0 entry (rev 2, the one on the camera right now)
 )
-FLASH_V50_TAR_SHA256 = "4959d6520b56e34de7cd4f7d4447a071908bbd90fd42d365a699bea65c52f3a3"
-FLASH_V50_START_SHA256 = "c94ad9226a4ed23f87e51a9c8f1d2376e0aab472356d54c2a1e60f1bdeed46f1"
+FLASH_V50_TAR_SHA256 = "e766603a95c82a76051d14c1fb627c063cb6ddc997651a0ac90f4d730fea413a"
+FLASH_V50_START_SHA256 = "7cc1b9512e650d69cc27a5b5fff5f12d8cfe3d7a6de889efb881d4175fa1a7c7"
 FLASH_AUTOEXEC_BACKUP = "/etc/autoexec.sh.orig"
 FLASH_V50_TAR = "/tmp/a7c-v50.tar"
 FLASH_V50_START = "/tmp/a7c-v50-start.sh"
@@ -311,16 +311,36 @@ def exec_flash_chmod(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
     return _exec_framed_shell(dev, tag, cmd, timeout)
 
 
-def _flash_write(camera, dst: str, data: bytes) -> dict:
-    """Write one file to the camera's persistent flash over FileControl.
+def _chain_ram_source(dst: str) -> str:
+    """The staged RAM file that zvc_ctl put copies onto a flash destination.
 
-    The Sony FileControl service can write any path the camera's Linux side
-    can reach, and the write is followed by a read-back plus a SHA-256
-    comparison. (zvc_ctl put is not used here: open(O_WRONLY|O_CREAT|O_TRUNC)
-    on the a7C vfat answers ENOENT, while O_CREAT|O_EXCL on the very same
-    path succeeds, so the service writer is the portable path.)
+    install-v50-chain stages the three chain artifacts into /tmp_bt before
+    this point, so the copy never has to read from the flash itself.
     """
-    camera.writeFile(dst, data)
+    mapping = {
+        FLASH_V50_TAR: "/tmp_bt/a7c-v50.tar",
+        FLASH_V50_START: "/tmp_bt/a7c-v50-start.sh",
+        FLASH_AUTOEXEC_PATH: "/tmp_bt/autoexec.v50.sh",
+        FLASH_AUTOEXEC_BACKUP: "/tmp_bt/autoexec.orig",
+    }
+    if dst not in mapping:
+        raise ValueError(f"no staged RAM source for {dst!r}")
+    return mapping[dst]
+
+
+def _flash_write(camera, dev, dst: str, src_ram: str, data: bytes) -> dict:
+    """Write one file to the camera's persistent flash.
+
+    The Sony FileControl service cannot create a file on the a7C vfat
+    partition: it answers error 130 even for a path that does not exist (the
+    16 byte probe of this mode fails the same way). The persistent write
+    therefore goes through zvc_ctl put, which copies the staged RAM file to
+    <dst>.tmp and renames that over <dst> - an atomic replace of an old
+    file. The result is read back and compared by SHA-256.
+    """
+    res = exec_flash_write(dev, "flash_put", f"/tmp_bt/zvc_ctl put {src_ram} {dst}")
+    if res["exit_code"] != 0:
+        raise RuntimeError(f"zvc_ctl put failed for {dst}: {res}")
     resp, body = _pull_camera_file(camera, dst)
     got = _sha256_hex(body or b"")
     want = _sha256_hex(data)
@@ -971,7 +991,7 @@ def _install_v50_chain(camera, dev, chain_payloads) -> dict:
         rb_resp, rb = read_path_filecontrol(camera, "/tmp_bt/autoexec.orig")
         if rb_resp not in (0, 1) or bytes(rb or b"") != live:
             raise RuntimeError("Staging the boot entry rollback image failed")
-        _flash_write(camera, FLASH_AUTOEXEC_BACKUP, live)
+        _flash_write(camera, dev, FLASH_AUTOEXEC_BACKUP, "/tmp_bt/autoexec.orig", live)
         out["autoexec_backup"] = {"bytes": len(live), "sha256": _sha256_hex(live), "kept": False}
 
     steps = [
@@ -980,8 +1000,9 @@ def _install_v50_chain(camera, dev, chain_payloads) -> dict:
         (FLASH_AUTOEXEC_PATH, new_autoexec),
     ]
     for dst, data in steps:
-        print(f"[a7c-beta] FLASH WRITE {dst} ({len(data)} B)...", flush=True)
-        out["writes"].append(_flash_write(camera, dst, data))
+        src_ram = _chain_ram_source(dst)
+        print(f"[a7c-beta] FLASH WRITE {dst} ({len(data)} B) via {src_ram}...", flush=True)
+        out["writes"].append(_flash_write(camera, dev, dst, src_ram, data))
 
     out["verified"] = True
     out["rollback_cmd"] = f"restore {FLASH_AUTOEXEC_BACKUP} -> {FLASH_AUTOEXEC_PATH}"
