@@ -261,6 +261,7 @@ FLASH_AUTOEXEC_KNOWN_SHA256 = (
     "7c3407d280931b8e598be883fd2f356a3ce71344a1c630430ce3ae73786c816d",  # V5.0 entry (rev 13, the colour sweep round; byte identical to commit 44aa245)
     "c8b14ce4ee685099bba5ac8dad1d06d5c011792258d2b464828db32ae2b7452d",  # V5.0 entry (rev 14, ScreenCal as a brightness control; byte identical to commit bfde64e)
     "df7699b41e6eb847b20057107c60c3eae9fc87775bca22a8aba07b8a5613c9bd",  # V5.0 entry (rev 15, brightness cycle from the darkest level; byte identical to commit b79e9b1)
+    "811664e410bbca805409085646d871e09686a2455ea48375dfd956bc88ef038e",  # V5.0 entry (rev 16, the panel two level control; byte identical to commit 1d2af19)
 )
 FLASH_V50_TAR_SHA256 = "102c7f02197ad505203969c263242f665d3113ab4767321955345e1f823aeb0a"
 FLASH_V50_START_SHA256 = "90d1bfbd9ba13e75dd0387da775f4f7c6f52630e827e040cf53bf96c0ab28f29"
