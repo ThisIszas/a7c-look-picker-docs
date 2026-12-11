@@ -1,0 +1,4 @@
+05d00000-07056000 r-xp 00000000 00:00 0 /usr/lib/libObj.so
+0705d000-07190000 rw-p 01355000 00:00 0 /usr/lib/libObj.so
+155e6000-160cb000 r-xp 00000000 00:00 0 /usr/lib/viewUnified2.so
+160d2000-16385000 rw-p 00ae4000 00:00 0 /usr/lib/viewUnified2.so

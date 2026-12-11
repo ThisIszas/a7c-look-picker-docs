@@ -116,6 +116,13 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         expected_sha256="846f5608ba4a49d03b6b6a8be8fcecbdce33a3be3b3d1951e6e7c65a368c5cda",
     ),
     PayloadSpec(
+        rel_src="payloads/02_mods/ShutterSound.mod",
+        camera_dest="/tmp_bt/mods/ShutterSound.mod",
+        mode="644",
+        expected_bytes=460,
+        expected_sha256="c02d592c4a5caf67bfa5d0526bcf401255b931fd46e637a5640f01a671356c94",
+    ),
+    PayloadSpec(
         rel_src="payloads/02_mods/MenuTouchFull.mod",
         camera_dest="/tmp_bt/mods/MenuTouchFull.mod",
         mode="644",
@@ -1355,8 +1362,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--beep-name",
         default=("Dslr_Emnt_Shutter_Sha.bin,Dslr_Emnt_Shutter_Sha2.bin,Dslr_Emnt_Shutter_Sha3.bin,"
-                 "Dslr_Emnt_Shutter_Sha4.bin,Dslr_Emnt_Shutter_Ka.bin,Dslr_Emnt_10FPS_Kasha.bin,"
-                 "Dslr_Emnt_10FPS_Kasha2.bin,Dslr_Emnt_10FPS_Kasha3.bin,Dslr_Emnt_10FPS_Kasha4.bin"),
+                 "Dslr_Emnt_Shutter_Sha4.bin,Dslr_Emnt_Shutter_Ka.bin,20fps_KaSha.bin,"
+                 "Dslr_Emnt_10FPS_Kasha.bin,Dslr_Emnt_10FPS_Kasha2.bin,"
+                 "Dslr_Emnt_10FPS_Kasha3.bin,Dslr_Emnt_10FPS_Kasha4.bin"),
         help="Beep table row to rewrite (default: the shutter sound)",
     )
     ap.add_argument(
