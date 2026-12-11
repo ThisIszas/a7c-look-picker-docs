@@ -639,6 +639,10 @@ def _collect_status(camera) -> dict:
     for tag, path in (
         ("mod_loader_log", "/tmp_bt/mods/mod_loader.log"),
         ("look_picker_log", "/tmp_bt/mods/look_picker.log"),
+        # ShutterSound traces: the /tmp one is on the persistent vfat, so it
+        # survives the battery pull that a freeze needs.
+        ("shutter_sound_log", "/tmp_bt/mods/shutter_sound.log"),
+        ("shutter_sound_log_keep", "/tmp/a7c_shutter.log"),
     ):
         out[tag] = _read_camera_file(camera, path)
         print("[a7c-beta] %s (%s, %d B):" % (tag, path, out[tag].get("bytes", 0)), flush=True)
