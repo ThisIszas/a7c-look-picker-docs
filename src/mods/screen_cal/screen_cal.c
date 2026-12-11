@@ -3,39 +3,65 @@
  * Sony ILCE-7C (FW 2.00, 39119_05.2021111501).
  *
  * The camera reaches the display through the VDF display service in libBizFw.so.
- * The whole panel API is reachable from one stack temporary VdfCh object, exactly
- * the way the camera itself uses it:
+ * Every panel parameter is a VdfCh method on one stack temporary VdfCh object,
+ * exactly the way the camera itself uses it:
  *
  *   VdfCh::VdfCh(unsigned)                        libBizFw.so 0x37321
  *   VdfCh::~VdfCh()                               libBizFw.so 0x36b55
  *   VdfCh::getPanelOut(CMP&)                      libBizFw.so 0x37431
  *   VdfCh::getPanelColor(CMP&)                    libBizFw.so 0x37ad1
- *   VdfCh::setPanelLRMix(SET const&)              libBizFw.so 0x37e75
- *   VdfCh::getPanelLRMix(CMP&)                    libBizFw.so 0x37f65
+ *   VdfCh::getPanelBrightness(CMP&)               libBizFw.so 0x37901
  *   VdfCh::setPanelColor(SET const&)              libBizFw.so 0x379ed
+ *   VdfCh::setPanelBrightness(SET const&)         libBizFw.so 0x37819
+ *   VdfCh::setPanelBrightnessSlope(SET const&)    libBizFw.so 0x37ca9
+ *   VdfCh::setPanelLRMix(SET const&)              libBizFw.so 0x37e75
  *   VDF_PRM_DISP_GET_PANEL_OUT_CMP::C1()          libBizFw.so 0x3727d
  *   VDF_PRM_DISP_GET_PANEL_LRMIX_CMP::C1()        libBizFw.so 0x37247
  *   VDF_PRM_DISP_GET_PANEL_COLOR_CMP::C1()        libBizFw.so 0x36c1d
+ *   VDF_PRM_DISP_GET_PANEL_BRIGHTNESS_COMPC1()    libBizFw.so 0x36c03
  *
- * sizeof(VdfCh) is 40 bytes: the camera puts the object at frame+4 and the
- * reply structure at frame+44. The trace id lives at offset 36.
+ * sizeof(VdfCh) is 40 bytes and the trace id lives at offset 36.
  *
- * Message layout, reverse engineered from libBizFw.so:
- *   SET_PANEL_LRMIX  cat 0x2001 id 0x0110 len 20 ver 1
- *                    byte[8] = mix value, byte[12] = second mix, u32[16] = slope
- *   GET_PANEL_LRMIX  cat 0x2001 id 0x0112 len  8 ver 1
- *                    reply 16 bytes: byte[8] = mix value, u32[12] = status
- *   GET_PANEL_OUT    cat 0x2001 id 0x010b len  8 ver 1
- *                    reply 20 bytes: byte[8..11] and byte[16..18] = panel state,
- *                    u32[12] = status
- *   SET_PANEL_COLOR  cat 0x2001 id 0x0104 len 12 ver 1
- *                    byte[8] = panel colour index, byte[9] = viewfinder index
+ * Message layout, reverse engineered from libBizFw.so. Every setter builds
+ * the header itself and only reads the payload out of the caller structure:
+ *   SET_PANEL_BRIGHTNESS       cat 0x2001 id 0x0102 len 12 ver 1
+ *                              byte[8] = panel brightness, byte[9] = viewfinder
+ *   SET_PANEL_COLOR            cat 0x2001 id 0x0104 len 12 ver 1
+ *                              byte[8] = panel colour index, byte[9] = viewfinder
+ *   SET_PANEL_BRIGHTNESS_SLOPE cat 0x2001 id 0x010d len 12 ver 1
+ *                              byte[8] = panel slope, byte[9] = viewfinder
+ *   SET_PANEL_LRMIX            cat 0x2001 id 0x0110 len 20 ver 1
+ *                              byte[8] = mix, byte[12] = second mix, u32[16] = slope
+ *   GET_PANEL_OUT              cat 0x2001 id 0x010b len  8 ver 1, reply 20 bytes
+ *   GET_PANEL_BRIGHTNESS       cat 0x2001 id 0x0107 len  8 ver 1, reply 16 bytes
+ *                              byte[8] = panel brightness, byte[9] = viewfinder
+ *   GET_PANEL_COLOR            cat 0x2001 id 0x0109 len  8 ver 1, reply 16 bytes
+ *                              byte[8] = panel colour index, byte[9] = viewfinder
+ *   GET_PANEL_LRMIX            cat 0x2001 id 0x0112 len  8 ver 1, reply 16 bytes
+ *                              byte[8] = mix value, u32[12] = status
  *
- * One press pushes ONE combination of (trace id, mix, slope). The combinations
- * are listed in SC_VARIANTS and the press counter picks the next one, so a
- * single cold boot can sweep the unknowns: which trace id the set message
- * needs, and whether the slope has to be non-zero for the panel to react.
- * A config file pins one exact combination instead of the sweep.
+ * All setters return 0 when the display service took the message and 1 when
+ * it did not.
+ *
+ * One press pushes ONE variant and leaves it applied. The variants are listed
+ * in SC_VARIANTS and the press counter picks the next one, so a single cold
+ * boot sweeps the candidates: which panel parameter the display service really
+ * applies, and what it stores for it. Every press reads the panel state back
+ * afterwards, so the log alone says whether the service accepted a value even
+ * when nobody is looking at the screen.
+ *
+ * Before a variant is pushed, the baseline is written back, so that every
+ * press shows exactly one delta against the unmodified panel. The baseline is
+ * the brightness that was read on the first press, the colour index pair the
+ * camera itself uses at start up (3 for the panel, 7 for the viewfinder), and
+ * the LR mix value that was read on the first press.
+ *
+ * The mod is packed as an ACTION without an off entry. The core then calls
+ * on(1) again on every press instead of toggling the mod off and on again,
+ * which is what keeps the press counter and the pushed value alive: with an
+ * off entry the core reloaded the mod on the next press, which zeroed the bss
+ * area, and the off callback put the baseline value straight back. That is
+ * why the first version of this mod never changed anything on screen.
  *
  * Address resolution: libBizFw.so is loaded at a randomised address, so the
  * mod parses the live base of the library out of /proc/self/maps instead of
@@ -47,11 +73,15 @@
 #define BIZ_CMP_OUT_CTOR    0x0003727du
 #define BIZ_CMP_LRMIX_CTOR  0x00037247u
 #define BIZ_CMP_COLOR_CTOR  0x00036c1du
+#define BIZ_CMP_BRIGHT_CTOR 0x00036c03u
 #define BIZ_VDFCH_CTOR      0x00037321u
 #define BIZ_VDFCH_DTOR      0x00036b55u
 #define BIZ_GET_PANEL_OUT   0x00037431u
 #define BIZ_GET_PANEL_COLOR 0x00037ad1u
+#define BIZ_GET_PANEL_BRIGHTNESS 0x00037901u
 #define BIZ_SET_PANEL_COLOR 0x000379edu
+#define BIZ_SET_PANEL_BRIGHTNESS 0x00037819u
+#define BIZ_SET_PANEL_SLOPE 0x00037ca9u
 #define BIZ_SET_PANEL_LRMIX 0x00037e75u
 #define BIZ_GET_PANEL_LRMIX 0x00037f65u
 
@@ -59,32 +89,61 @@
 
 /* ---- VDF display message constants ------------------------------------ */
 #define SC_CAT_DISP          0x2001u
+#define SC_MID_SET_BRIGHT    0x0102u
 #define SC_MID_SET_COLOR     0x0104u
+#define SC_MID_GET_BRIGHT    0x0107u
+#define SC_MID_GET_COLOR     0x0109u
 #define SC_MID_GET_OUT       0x010bu
+#define SC_MID_SET_SLOPE     0x010du
 #define SC_MID_SET_LRMIX     0x0110u
 #define SC_MID_GET_LRMIX     0x0112u
-#define SC_LEN_SET_COLOR     12u
 #define SC_LEN_SET_LRMIX     20u
+#define SC_LEN_SET_PAIR      16u
 #define SC_LEN_CMP_OUT       20u
 #define SC_LEN_CMP_LRMIX     16u
 #define SC_LEN_CMP_COLOR     16u
+#define SC_LEN_CMP_BRIGHT    16u
 #define SC_VER               1u
 
+/* The colour index pair the camera writes into the panel at start up. */
+#define SC_BASE_PANEL_COLOR  3u
+#define SC_BASE_EVF_COLOR    7u
+
 /* ---- the sweep -------------------------------------------------------- */
+#define SC_K_BRIGHT 0u
+#define SC_K_COLOR  1u
+#define SC_K_SLOPE  2u
+#define SC_K_LRMIX  3u
+#define SC_K_BASE   4u
+
 struct sc_variant {
-    uint32_t cid;      /* trace id in the VdfCh object */
-    uint32_t mix;      /* byte[8] of the set message */
-    uint32_t mix2;     /* byte[12] of the set message */
-    uint32_t slope;    /* u32[16] of the set message */
+    uint32_t kind;
+    uint32_t cid;
+    uint32_t a;
+    uint32_t b;
+    uint32_t c;
 };
 
-static const struct sc_variant SC_VARIANTS[6] = {
-    { 41, 0xff, 0x00, 0x00000000 },
-    { 42, 0xff, 0x00, 0x00000000 },
-    { 41, 0xff, 0x00, 0x00010000 },
-    { 42, 0xff, 0x00, 0x00010000 },
-    { 41, 0x00, 0x00, 0x00010000 },
-    { 41, 0x80, 0x00, 0x00008000 },
+/*
+ * The brightness pair is the control group: it has to move the panel, and if
+ * it does not then nothing this mod writes reaches the screen at all. The
+ * colour variants walk the panel colour index away from the value the camera
+ * uses, because that index is the only colour parameter the camera itself
+ * drives. The last variant puts the baseline back.
+ */
+static const struct sc_variant SC_VARIANTS[12] = {
+    { SC_K_BRIGHT, 42u, 0x0fu, 0x0fu, 0x00000000u },
+    { SC_K_BRIGHT, 42u, 0x64u, 0x64u, 0x00000000u },
+    { SC_K_COLOR,  42u, 0x00u, 0x07u, 0x00000000u },
+    { SC_K_COLOR,  42u, 0x01u, 0x07u, 0x00000000u },
+    { SC_K_COLOR,  42u, 0x02u, 0x07u, 0x00000000u },
+    { SC_K_COLOR,  42u, 0x04u, 0x07u, 0x00000000u },
+    { SC_K_COLOR,  42u, 0x05u, 0x07u, 0x00000000u },
+    { SC_K_COLOR,  42u, 0x06u, 0x07u, 0x00000000u },
+    { SC_K_SLOPE,  42u, 0x40u, 0x40u, 0x00000000u },
+    { SC_K_SLOPE,  42u, 0x00u, 0x00u, 0x00000000u },
+    { SC_K_LRMIX,  41u, 0xffu, 0x00u, 0x00000000u },
+    { SC_K_BASE,   42u, 0x00u, 0x00u, 0x00000000u },
 };
 #define SC_NVARIANTS (sizeof(SC_VARIANTS) / sizeof(SC_VARIANTS[0]))
 
@@ -101,16 +160,25 @@ struct sc_state {
     uint32_t base;           /* live base of libBizFw.so */
     uint32_t press;          /* how often ON ran since the mod was loaded */
     uint32_t last_cid;
-    uint32_t last_mix;
-    uint32_t last_mix2;
-    uint32_t last_slope;
-    uint32_t base_mix;       /* byte[8] read back before the push */
-    uint32_t base_mix_valid;
+    uint32_t last_kind;
+    uint32_t last_a;
+    uint32_t last_b;
+    uint32_t last_c;
+    uint32_t base_mix;       /* byte[8] of the LR mix read on the first press */
+    uint32_t base_br0;       /* byte[8] of the brightness read on the first press */
+    uint32_t base_br1;       /* byte[9] of the brightness read on the first press */
+    uint32_t base_valid;
     uint32_t rc_get_out;
     uint32_t rc_get_lrmix;
-    uint32_t rc_set_lrmix;
     uint32_t rc_get_color;
+    uint32_t rc_get_bright;
+    uint32_t rc_restore;
+    uint32_t rc_set;
     uint32_t after_mix;      /* byte[8] read back after the push */
+    uint32_t after_col0;
+    uint32_t after_col1;
+    uint32_t after_br0;
+    uint32_t after_br1;
     uint32_t cfg_used;
     uint32_t map_rc;         /* open() result of /proc/self/maps */
     uint32_t map_bytes;      /* bytes read out of the maps file */
@@ -190,11 +258,54 @@ static char *sc_put_hex(char *d, uint32_t v, int digits)
     return d;
 }
 
+/* Decimal without a division: a mod cannot link libgcc, and gcc turns a
+ * modulo or a division into __aeabi_uidivmod even at -Os. */
+static const uint32_t SC_DEC[10] = {
+    1000000000u, 100000000u, 10000000u, 1000000u, 100000u,
+    10000u, 1000u, 100u, 10u, 1u
+};
+
+static char *sc_put_dec(char *d, uint32_t v)
+{
+    int started = 0;
+    for (int i = 0; i < 10; i++) {
+        uint32_t step = SC_DEC[i];
+        uint32_t digit = 0;
+        while (v >= step) { v -= step; digit++; }
+        if (digit || started || i == 9) {
+            *d++ = (char)('0' + digit);
+            started = 1;
+        }
+    }
+    return d;
+}
+
 static void sc_set_text(const char *s)
 {
     int i = 0;
     while (s[i] && i < 70) { SC->text[i] = s[i]; i++; }
     SC->text[i] = 0;
+}
+
+/* The row text of the mod shows which variant is live, so a test can be
+ * reported by name instead of by press count. */
+static void sc_set_step_text(uint32_t idx, uint32_t total, uint32_t kind,
+                             uint32_t a, uint32_t b)
+{
+    char buf[72];
+    char *p = buf;
+    p = sc_put_str(p, "SC");
+    p = sc_put_dec(p, idx + 1u);
+    p = sc_put_str(p, "/");
+    p = sc_put_dec(p, total);
+    p = sc_put_str(p, " K");
+    p = sc_put_dec(p, kind);
+    p = sc_put_str(p, " ");
+    p = sc_put_hex(p, a, 2);
+    p = sc_put_str(p, "/");
+    p = sc_put_hex(p, b, 2);
+    *p = 0;
+    sc_set_text(buf);
 }
 
 /* ---- logging ---------------------------------------------------------- */
@@ -365,6 +476,15 @@ static uint32_t sc_cfg_value(const char *buf, int len, const char *key, uint32_t
     return fallback;
 }
 
+static int sc_cfg_get(const char *buf, int len, const char *key, uint32_t *out)
+{
+    int found = 0;
+    uint32_t v = sc_cfg_value(buf, len, key, 0u, &found);
+    if (!found) { return 0; }
+    *out = v;
+    return 1;
+}
+
 /* Reads the pinned combination from the config file. Returns 0 when there is
  * no config file, in which case the caller falls back to the sweep. */
 static int sc_load_config(struct sc_variant *out)
@@ -377,17 +497,29 @@ static int sc_load_config(struct sc_variant *out)
     sc_sys3(SC_SYS_CLOSE, fd, 0, 0);
     if (n <= 0) { return 0; }
     int found = 0;
+    uint32_t tmp = 0;
     struct sc_variant v;
+    v.kind = SC_K_LRMIX;
     v.cid = 41u;
-    v.mix = 0xffu;
-    v.mix2 = 0x00u;
-    v.slope = 0x00000000u;
-    v.cid = sc_cfg_value(buf, (int)n, "cid", v.cid, &found);
-    v.mix = sc_cfg_value(buf, (int)n, "mix", v.mix, &found);
-    v.mix2 = sc_cfg_value(buf, (int)n, "mix2", v.mix2, &found);
-    v.slope = sc_cfg_value(buf, (int)n, "slope", v.slope, &found);
+    v.a = 0xffu;
+    v.b = 0x00u;
+    v.c = 0x00000000u;
+    if (sc_cfg_get(buf, (int)n, "kind", &tmp)) { v.kind = tmp; found = 1; }
+    if (sc_cfg_get(buf, (int)n, "cid", &tmp)) { v.cid = tmp; found = 1; }
+    if (sc_cfg_get(buf, (int)n, "a", &tmp)) { v.a = tmp; found = 1; }
+    if (sc_cfg_get(buf, (int)n, "b", &tmp)) { v.b = tmp; found = 1; }
+    if (sc_cfg_get(buf, (int)n, "c", &tmp)) { v.c = tmp; found = 1; }
+    if (sc_cfg_get(buf, (int)n, "mix", &tmp)) { v.kind = SC_K_LRMIX; v.a = tmp; found = 1; }
+    if (sc_cfg_get(buf, (int)n, "mix2", &tmp)) { v.b = tmp; found = 1; }
+    if (sc_cfg_get(buf, (int)n, "slope", &tmp)) { v.c = tmp; found = 1; }
     if (!found) { return 0; }
-    *out = v;
+    /* Field by field: a struct assignment can become a memcpy call, and a
+     * mod cannot link libgcc. */
+    out->kind = v.kind;
+    out->cid = v.cid;
+    out->a = v.a;
+    out->b = v.b;
+    out->c = v.c;
     return 1;
 }
 
@@ -406,17 +538,17 @@ static void sc_put_u32(uint8_t *b, uint32_t v)
     b[3] = (uint8_t)((v >> 24) & 0xffu);
 }
 
-static uint32_t sc_get_u32(const uint8_t *b)
+static void sc_zero(void *p, uint32_t n)
 {
-    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) |
-           ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+    uint8_t *d = (uint8_t *)p;
+    for (uint32_t i = 0; i < n; i++) { d[i] = 0; }
 }
 
 /* The VdfCh methods only read byte[8], byte[12] and u32[16] out of the set
  * structure, so the header of that structure does not matter. */
 static void sc_build_set_lrmix(uint8_t *b, uint32_t mix, uint32_t mix2, uint32_t slope)
 {
-    for (int i = 0; i < 20; i++) { b[i] = 0; }
+    sc_zero(b, SC_LEN_SET_LRMIX);
     sc_put_u16(b, SC_CAT_DISP);
     sc_put_u16(b + 2, SC_MID_SET_LRMIX);
     sc_put_u16(b + 4, SC_LEN_SET_LRMIX);
@@ -426,6 +558,15 @@ static void sc_build_set_lrmix(uint8_t *b, uint32_t mix, uint32_t mix2, uint32_t
     sc_put_u32(b + 16, slope);
 }
 
+/* The pair setters take the panel value in byte[8] and the viewfinder value
+ * in byte[9] and rebuild the header themselves. */
+static void sc_build_set_pair(uint8_t *b, uint32_t a, uint32_t b2)
+{
+    sc_zero(b, SC_LEN_SET_PAIR);
+    b[8] = (uint8_t)a;
+    b[9] = (uint8_t)b2;
+}
+
 /* ---- the VdfCh session ------------------------------------------------ */
 typedef void (*sc_ctor_fn)(void *self, unsigned cid);
 typedef void (*sc_dtor_fn)(void *self);
@@ -433,68 +574,140 @@ typedef void (*sc_cmp_ctor_fn)(void *self);
 typedef int  (*sc_get_out_fn)(void *self, void *cmp);
 typedef int  (*sc_get_lrmix_fn)(void *self, void *cmp);
 typedef int  (*sc_get_color_fn)(void *self, void *cmp);
+typedef int  (*sc_get_bright_fn)(void *self, void *cmp);
 typedef int  (*sc_set_lrmix_fn)(void *self, const void *param);
+typedef int  (*sc_set_pair_fn)(void *self, const void *param);
 
-/* One full round trip on a fresh VdfCh with the given trace id: read the panel
- * state, optionally push the test values, read the panel state again. */
-static void sc_session(uint32_t base, uint32_t cid, uint32_t mix, uint32_t mix2,
-                       uint32_t slope, int push)
+/* One full round trip on a fresh VdfCh: read the panel state, put the
+ * baseline back, push the test values, read the panel state again. */
+static void sc_session(uint32_t base, const struct sc_variant *v, int capture)
 {
-    uint8_t vdfch[SC_VDFCH_SIZE];
-    uint8_t cmp[SC_LEN_CMP_OUT];
-    uint8_t mixcmp[SC_LEN_CMP_LRMIX];
-    uint8_t colcmp[SC_LEN_CMP_COLOR];
+    uint8_t vg[SC_VDFCH_SIZE];
+    uint8_t vs[SC_VDFCH_SIZE];
+    uint8_t out[SC_LEN_CMP_OUT];
+    uint8_t lrmix[SC_LEN_CMP_LRMIX];
+    uint8_t color[SC_LEN_CMP_COLOR];
+    uint8_t bright[SC_LEN_CMP_BRIGHT];
     uint8_t setbuf[SC_LEN_SET_LRMIX];
+
     sc_ctor_fn ctor = (sc_ctor_fn)(uintptr_t)(base + BIZ_VDFCH_CTOR);
     sc_dtor_fn dtor = (sc_dtor_fn)(uintptr_t)(base + BIZ_VDFCH_DTOR);
     sc_cmp_ctor_fn out_ctor = (sc_cmp_ctor_fn)(uintptr_t)(base + BIZ_CMP_OUT_CTOR);
     sc_cmp_ctor_fn lrmix_ctor = (sc_cmp_ctor_fn)(uintptr_t)(base + BIZ_CMP_LRMIX_CTOR);
     sc_cmp_ctor_fn color_ctor = (sc_cmp_ctor_fn)(uintptr_t)(base + BIZ_CMP_COLOR_CTOR);
+    sc_cmp_ctor_fn bright_ctor = (sc_cmp_ctor_fn)(uintptr_t)(base + BIZ_CMP_BRIGHT_CTOR);
     sc_get_out_fn get_out = (sc_get_out_fn)(uintptr_t)(base + BIZ_GET_PANEL_OUT);
     sc_get_lrmix_fn get_lrmix = (sc_get_lrmix_fn)(uintptr_t)(base + BIZ_GET_PANEL_LRMIX);
     sc_get_color_fn get_color = (sc_get_color_fn)(uintptr_t)(base + BIZ_GET_PANEL_COLOR);
+    sc_get_bright_fn get_bright = (sc_get_bright_fn)(uintptr_t)(base + BIZ_GET_PANEL_BRIGHTNESS);
     sc_set_lrmix_fn set_lrmix = (sc_set_lrmix_fn)(uintptr_t)(base + BIZ_SET_PANEL_LRMIX);
+    sc_set_pair_fn set_color = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_COLOR);
+    sc_set_pair_fn set_bright = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_BRIGHTNESS);
+    sc_set_pair_fn set_slope = (sc_set_pair_fn)(uintptr_t)(base + BIZ_SET_PANEL_SLOPE);
 
-    for (int i = 0; i < (int)SC_VDFCH_SIZE; i++) { vdfch[i] = 0; }
-    ctor((void *)vdfch, cid);
+    sc_zero(vg, SC_VDFCH_SIZE);
+    sc_zero(vs, SC_VDFCH_SIZE);
+    ctor(vg, 41u);
+    ctor(vs, v->cid);
 
-    for (int i = 0; i < (int)SC_LEN_CMP_OUT; i++) { cmp[i] = 0; }
-    out_ctor((void *)cmp);
-    SC->rc_get_out = (uint32_t)get_out((void *)vdfch, (void *)cmp);
-    sc_log_bytes("out0", cmp, SC_LEN_CMP_OUT);
+    /* ---- the state before the push ---- */
+    sc_zero(out, SC_LEN_CMP_OUT);
+    out_ctor(out);
+    SC->rc_get_out = (uint32_t)get_out(vg, out);
+    sc_log_bytes("out0", out, SC_LEN_CMP_OUT);
 
-    for (int i = 0; i < (int)SC_LEN_CMP_LRMIX; i++) { mixcmp[i] = 0; }
-    lrmix_ctor((void *)mixcmp);
-    SC->rc_get_lrmix = (uint32_t)get_lrmix((void *)vdfch, (void *)mixcmp);
-    sc_log_bytes("mix0", mixcmp, SC_LEN_CMP_LRMIX);
-    sc_log("mix0st", sc_get_u32(mixcmp + 12), cid);
-    SC->base_mix = mixcmp[8];
-    SC->base_mix_valid = 1;
+    sc_zero(lrmix, SC_LEN_CMP_LRMIX);
+    lrmix_ctor(lrmix);
+    SC->rc_get_lrmix = (uint32_t)get_lrmix(vg, lrmix);
+    sc_log_bytes("mix0", lrmix, SC_LEN_CMP_LRMIX);
 
-    for (int i = 0; i < (int)SC_LEN_CMP_COLOR; i++) { colcmp[i] = 0; }
-    color_ctor((void *)colcmp);
-    SC->rc_get_color = (uint32_t)get_color((void *)vdfch, (void *)colcmp);
-    sc_log_bytes("col0", colcmp, SC_LEN_CMP_COLOR);
+    sc_zero(color, SC_LEN_CMP_COLOR);
+    color_ctor(color);
+    SC->rc_get_color = (uint32_t)get_color(vg, color);
+    sc_log_bytes("col0", color, SC_LEN_CMP_COLOR);
+    sc_log("colv0", color[8], color[9]);
 
-    if (push) {
-        sc_build_set_lrmix(setbuf, mix, mix2, slope);
-        SC->rc_set_lrmix = (uint32_t)set_lrmix((void *)vdfch, (void *)setbuf);
-        sc_log("push", SC->rc_set_lrmix, (mix << 16) | (slope & 0xffffu));
+    sc_zero(bright, SC_LEN_CMP_BRIGHT);
+    bright_ctor(bright);
+    SC->rc_get_bright = (uint32_t)get_bright(vg, bright);
+    sc_log_bytes("brt0", bright, SC_LEN_CMP_BRIGHT);
+    sc_log("brtv0", bright[8], bright[9]);
 
-        for (int i = 0; i < (int)SC_LEN_CMP_LRMIX; i++) { mixcmp[i] = 0; }
-        lrmix_ctor((void *)mixcmp);
-        (void)get_lrmix((void *)vdfch, (void *)mixcmp);
-        SC->after_mix = mixcmp[8];
-        sc_log_bytes("mix1", mixcmp, SC_LEN_CMP_LRMIX);
-        sc_log("mix1st", sc_get_u32(mixcmp + 12), SC->after_mix);
-
-        for (int i = 0; i < (int)SC_LEN_CMP_OUT; i++) { cmp[i] = 0; }
-        out_ctor((void *)cmp);
-        (void)get_out((void *)vdfch, (void *)cmp);
-        sc_log_bytes("out1", cmp, SC_LEN_CMP_OUT);
+    /* The baseline is only taken on the first press. On every later press the
+     * panel already carries the value of the previous variant, so reading it
+     * again would make the baseline drift. */
+    if (capture) {
+        SC->base_mix = lrmix[8];
+        SC->base_br0 = bright[8];
+        SC->base_br1 = bright[9];
+        SC->base_valid = 1u;
     }
 
-    dtor((void *)vdfch);
+    /* ---- put the baseline back ---- */
+    SC->rc_restore = 0xffffffffu;
+    if (SC->base_valid) {
+        sc_build_set_pair(setbuf, SC->base_br0, SC->base_br1);
+        SC->rc_restore = (uint32_t)set_bright(vs, setbuf);
+        sc_build_set_pair(setbuf, SC_BASE_PANEL_COLOR, SC_BASE_EVF_COLOR);
+        (void)set_color(vs, setbuf);
+        if (v->kind != SC_K_LRMIX) {
+            sc_build_set_lrmix(setbuf, SC->base_mix, 0u, 0u);
+            (void)set_lrmix(vs, setbuf);
+        }
+    }
+    sc_log("rest", SC->rc_restore, SC->base_valid);
+
+    /* ---- the push ---- */
+    SC->rc_set = 0xffffffffu;
+    if (v->kind == SC_K_BRIGHT) {
+        sc_build_set_pair(setbuf, v->a, v->b);
+        SC->rc_set = (uint32_t)set_bright(vs, setbuf);
+    } else if (v->kind == SC_K_COLOR) {
+        sc_build_set_pair(setbuf, v->a, v->b);
+        SC->rc_set = (uint32_t)set_color(vs, setbuf);
+    } else if (v->kind == SC_K_SLOPE) {
+        sc_build_set_pair(setbuf, v->a, v->b);
+        SC->rc_set = (uint32_t)set_slope(vs, setbuf);
+    } else if (v->kind == SC_K_LRMIX) {
+        sc_build_set_lrmix(setbuf, v->a, v->b, v->c);
+        SC->rc_set = (uint32_t)set_lrmix(vs, setbuf);
+    } else if (v->kind == SC_K_BASE) {
+        /* Nothing new: the restore above already put everything back. */
+        SC->rc_set = 0u;
+    }
+    sc_log("set", SC->rc_set, v->kind);
+    sc_log_bytes("sent", setbuf, SC_LEN_SET_PAIR);
+
+    /* ---- the state after the push ---- */
+    sc_zero(out, SC_LEN_CMP_OUT);
+    out_ctor(out);
+    (void)get_out(vg, out);
+    sc_log_bytes("out1", out, SC_LEN_CMP_OUT);
+
+    sc_zero(lrmix, SC_LEN_CMP_LRMIX);
+    lrmix_ctor(lrmix);
+    (void)get_lrmix(vg, lrmix);
+    SC->after_mix = lrmix[8];
+    sc_log_bytes("mix1", lrmix, SC_LEN_CMP_LRMIX);
+
+    sc_zero(color, SC_LEN_CMP_COLOR);
+    color_ctor(color);
+    (void)get_color(vg, color);
+    SC->after_col0 = color[8];
+    SC->after_col1 = color[9];
+    sc_log_bytes("col1", color, SC_LEN_CMP_COLOR);
+    sc_log("colv1", SC->after_col0, SC->after_col1);
+
+    sc_zero(bright, SC_LEN_CMP_BRIGHT);
+    bright_ctor(bright);
+    (void)get_bright(vg, bright);
+    SC->after_br0 = bright[8];
+    SC->after_br1 = bright[9];
+    sc_log_bytes("brt1", bright, SC_LEN_CMP_BRIGHT);
+    sc_log("brtv1", SC->after_br0, SC->after_br1);
+
+    dtor(vg);
+    dtor(vs);
 }
 
 /* The first press of a boot starts a fresh trace; later presses append. */
@@ -510,6 +723,12 @@ __attribute__((visibility("default")))
 int sc_life(int on)
 {
     SC->magic = SC_MAGIC;
+    if (on) {
+        SC->press++;
+        /* The trace is truncated here, before anything is written to it, so
+         * that a cold boot always starts with a clean log. */
+        if (SC->press == 1u) { sc_log_reset(); }
+    }
     uint32_t base = SC->base;
     if (!base) {
         base = sc_find_base();
@@ -524,41 +743,30 @@ int sc_life(int on)
         return -1;
     }
     if (on) {
-        SC->press++;
-        if (SC->press == 1u) { sc_log_reset(); }
         struct sc_variant v;
         /* No % here: gcc turns a modulo by a constant into a call to
          * __aeabi_uidivmod, and a mod cannot link libgcc. */
         uint32_t idx = SC->press - 1u;
         while (idx >= (uint32_t)SC_NVARIANTS) { idx -= (uint32_t)SC_NVARIANTS; }
-        v = SC_VARIANTS[idx];
+        v.kind = SC_VARIANTS[idx].kind;
+        v.cid = SC_VARIANTS[idx].cid;
+        v.a = SC_VARIANTS[idx].a;
+        v.b = SC_VARIANTS[idx].b;
+        v.c = SC_VARIANTS[idx].c;
         if (sc_load_config(&v)) {
             SC->cfg_used = 1;
             idx = 0xffffu;
         }
         SC->last_cid = v.cid;
-        SC->last_mix = v.mix;
-        SC->last_mix2 = v.mix2;
-        SC->last_slope = v.slope;
+        SC->last_kind = v.kind;
+        SC->last_a = v.a;
+        SC->last_b = v.b;
+        SC->last_c = v.c;
         sc_log("press", idx, SC->press);
-        sc_log("cid", v.cid, (v.mix << 16) | v.mix2);
-        sc_log("slope", v.slope, 0);
-        sc_session(base, v.cid, v.mix, v.mix2, v.slope, 1);
-        sc_set_text("mix pushed");
-        return 0;
+        sc_log("var", v.kind, (v.a << 16) | (v.b & 0xffffu));
+        if (SC->cfg_used) { sc_set_text("SC cfg"); }
+        else { sc_set_step_text(idx, (uint32_t)SC_NVARIANTS, v.kind, v.a, v.b); }
+        sc_session(base, &v, SC->press == 1u);
     }
-    /* OFF puts the baseline mix value back. The slope has no read back, so
-     * the cold boot that follows a test is the real reset. */
-    if (SC->base_mix_valid) {
-        uint32_t bmix = SC->base_mix;
-        uint32_t bcid = SC->last_cid;
-        uint32_t bmix2 = SC->last_mix2;
-        uint32_t bslope = SC->last_slope;
-        sc_log("restore", bmix, bcid);
-        sc_session(base, bcid, bmix, bmix2, bslope, 1);
-        SC->base_mix = bmix;
-        SC->base_mix_valid = 1u;
-    }
-    sc_set_text("restored");
     return 0;
 }

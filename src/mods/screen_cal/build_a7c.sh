@@ -53,7 +53,6 @@ python3 "$ROOT/src/mlv2/pack_smod.py" \
     --elf "$OUT/sc.elf" \
     --name "Screen Cal" \
     --on sc_life \
-    --off sc_life \
     --action \
     --bss 256 \
     --out "$OUT/ScreenCal.mod" | tee "$OUT/pack.json"
