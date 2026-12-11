@@ -29,6 +29,7 @@ ARTIFACTS = [
     ("LookPicker.mod", REL / "payloads/02_mods/LookPicker.mod", "/tmp_bt/mods/LookPicker.mod", 0o644),
     ("MenuTouchFull.mod", REL / "payloads/02_mods/MenuTouchFull.mod", "/tmp_bt/mods/MenuTouchFull.mod", 0o644),
     ("FocusBracket.mod", REL / "payloads/02_mods/FocusBracket.mod", "/tmp_bt/mods/FocusBracket.mod", 0o644),
+    ("ScreenCal.mod", REL / "payloads/02_mods/ScreenCal.mod", "/tmp_bt/mods/ScreenCal.mod", 0o644),
     ("zvc_fl4.ko", REL / "payloads/03_lut_kernel/zvc_fl4.ko", "/tmp_bt/zvc_fl4.ko", 0o644),
     ("zvc_ctl", REL / "payloads/03_lut_kernel/zvc_ctl.elf", "/tmp_bt/zvc_ctl", 0o700),
 ]
@@ -101,6 +102,7 @@ install_artifact mlv2_guard        "$RAM/mlv2_guard"            700 @@SHA_GUARD@
 install_artifact LookPicker.mod    "$RAM/mods/LookPicker.mod"   644 @@SHA_LP@@
 install_artifact MenuTouchFull.mod "$RAM/mods/MenuTouchFull.mod" 644 @@SHA_MT@@
 install_artifact FocusBracket.mod  "$RAM/mods/FocusBracket.mod"  644 @@SHA_FB@@
+install_artifact ScreenCal.mod    "$RAM/mods/ScreenCal.mod"    644 @@SHA_SC@@
 install_artifact zvc_fl4.ko        "$RAM/zvc_fl4.ko"            644 @@SHA_KO@@
 install_artifact zvc_ctl           "$RAM/zvc_ctl"               700 @@SHA_CTL@@
 
@@ -244,6 +246,7 @@ def main() -> int:
             "LookPicker.mod": "@@SHA_LP@@",
             "MenuTouchFull.mod": "@@SHA_MT@@",
             "FocusBracket.mod": "@@SHA_FB@@",
+            "ScreenCal.mod": "@@SHA_SC@@",
             "zvc_fl4.ko": "@@SHA_KO@@",
             "zvc_ctl": "@@SHA_CTL@@",
         }[name]

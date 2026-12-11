@@ -8,7 +8,7 @@ Safety invariants (fail-closed):
   1. Pure RAM ONLY: writes ONLY into /tmp_bt (verified 1024 KiB RAM tmpfs).
      ZERO writes to /usr, /system, /tmp (persistent eMMC!), /setting, /etc, or flash.
   2. Double /version.txt == 39119_05.2021111501 firmware lock before any shell action.
-  3. Exact SHA-256 + byte-length verification on all 7 local payloads (152,240 B = 148.7 KiB <= 256 KiB).
+  3. Exact SHA-256 + byte-length verification on all 10 local payloads (174,448 B = 170.4 KiB <= 256 KiB).
   4. Single persistent, single-threaded USB Service Mode session.
   5. Immediate byte-for-byte FileControl READ verification after every WRITE to /tmp_bt.
   6. Read-only `mlv2_guard check` (zero freeze) verified before `mlv2_guard install`.
@@ -85,7 +85,7 @@ class PayloadSpec:
     expected_sha256: str
 
 
-# Locked Stage 1 Beta manifest (total = 172,292 B = 168.3 KiB)
+# Locked Stage 1 Beta manifest (total = 174,448 B = 170.4 KiB)
 BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
     PayloadSpec(
         rel_src="payloads/01_loader/mlv2_guard_compact.elf",
@@ -130,6 +130,13 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         expected_sha256="9a72a6ad32c67aca6a8d0b0bbf3315bfa7865b052b5ab3b1fe7384049b7edaea",
     ),
     PayloadSpec(
+        rel_src="payloads/02_mods/ScreenCal.mod",
+        camera_dest="/tmp_bt/mods/ScreenCal.mod",
+        mode="644",
+        expected_bytes=2156,
+        expected_sha256="f9365b21eecddadac04c86e828083e01f2d487ddce47754e7147603229a09b03",
+    ),
+    PayloadSpec(
         rel_src="payloads/02_mods/LookPicker.mod",
         camera_dest="/tmp_bt/mods/LookPicker.mod",
         mode="644",
@@ -162,21 +169,21 @@ CHAIN_PAYLOADS: tuple[PayloadSpec, ...] = (
         camera_dest="/tmp_bt/a7c-v50.tar",
         mode="644",
         expected_bytes=174080,
-        expected_sha256="31939d8a480a6a6ea70fc0de7047cb620e62da810ef2200724779185989dee31",
+        expected_sha256="795ff95168b71e1131bc0868fc826d3b2214c1ed575ec2f04aa3e264e8cc5754",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/a7c-v50-start.sh",
         camera_dest="/tmp_bt/a7c-v50-start.sh",
         mode="644",
-        expected_bytes=5263,
-        expected_sha256="da954ab90a4bd3bf679b1c241bbda64e6e648cf7f5ab1d06f4439d35e228a57b",
+        expected_bytes=5395,
+        expected_sha256="0d175b37d0167c5ed3ecbd48e497e790f9b6b7a85c227d7f25fb3c0ade4da3df",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/autoexec.v50.sh",
         camera_dest="/tmp_bt/autoexec.v50.sh",
         mode="644",
         expected_bytes=962,
-        expected_sha256="922fbdb92c814707076ba5a0292c80598bfd5301db1ec910297cfb962ddfd3f4",
+        expected_sha256="6b218930ecb288c2d576443320e2b57a2d210771f0e0caf82041523e46693785",
     ),
 )
 
