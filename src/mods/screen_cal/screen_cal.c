@@ -112,7 +112,10 @@ struct sc_state {
     uint32_t rc_get_color;
     uint32_t after_mix;      /* byte[8] read back after the push */
     uint32_t cfg_used;
-    uint32_t reserved[4];
+    uint32_t map_rc;         /* open() result of /proc/self/maps */
+    uint32_t map_bytes;      /* bytes read out of the maps file */
+    uint32_t elf_ok;         /* the base really starts with the ELF magic */
+    uint32_t reserved[1];
 };
 
 #define SC_MAGIC 0x46534c31u
@@ -120,7 +123,25 @@ struct sc_state {
 extern uint32_t __smod_bss[] __attribute__((visibility("hidden"), aligned(4)));
 #define SC ((volatile struct sc_state *)(void *)__smod_bss)
 
-/* ---- tiny syscall layer (no libc) ------------------------------------- */
+/* ---- tiny syscall layer (no libc) ------------------------------------- *
+ *
+ * The wrappers are noinline leaves on purpose. When the maps parser lived in
+ * the same function as the inline asm, gcc hoisted the "the needle is not
+ * null" check of the inlined parse helper into a register that the asm had
+ * already overwritten with the open() flags: the search was then skipped for
+ * every line, the library base came out as 0, and the mod silently did
+ * nothing at all. Keeping the asm out of the parsing function removes that
+ * whole class of miscompile. The focus bracket mod uses the same shape.
+ */
+#define SC_SYS_OPEN  5
+#define SC_SYS_READ  3
+#define SC_SYS_WRITE 4
+#define SC_SYS_CLOSE 6
+#define SC_O_WRONLY  01
+#define SC_O_CREAT   0100
+#define SC_O_APPEND  02000
+#define SC_O_TRUNC   01000
+
 static long sc_sys3(long n, long a, long b, long c)
 {
     register long r0 __asm__("r0") = a;
@@ -133,14 +154,25 @@ static long sc_sys3(long n, long a, long b, long c)
     return r0;
 }
 
-#define SC_SYS_OPEN  5
-#define SC_SYS_READ  3
-#define SC_SYS_WRITE 4
-#define SC_SYS_CLOSE 6
-#define SC_O_WRONLY  01
-#define SC_O_CREAT   0100
-#define SC_O_APPEND  02000
-#define SC_O_TRUNC   01000
+static __attribute__((noinline)) long sc_open_flags(const char *path, long flags, long mode)
+{
+    return sc_sys3(SC_SYS_OPEN, (long)path, flags, mode);
+}
+
+static __attribute__((noinline)) long sc_read_fd(long fd, void *buf, long n)
+{
+    return sc_sys3(SC_SYS_READ, fd, (long)buf, n);
+}
+
+static __attribute__((noinline)) long sc_write_fd(long fd, const void *buf, long n)
+{
+    return sc_sys3(SC_SYS_WRITE, fd, (long)buf, n);
+}
+
+static __attribute__((noinline)) void sc_close_fd(long fd)
+{
+    sc_sys3(SC_SYS_CLOSE, fd, 0, 0);
+}
 
 /* ---- string helpers --------------------------------------------------- */
 static char *sc_put_str(char *d, const char *s)
@@ -171,17 +203,15 @@ static void sc_set_text(const char *s)
  * cold boot that a real test needs. */
 static void sc_log_raw(const char *buf, int len)
 {
-    long fd = sc_sys3(SC_SYS_OPEN, (long)SC_LOG_PATH,
-                      SC_O_WRONLY | SC_O_CREAT | SC_O_APPEND, 0644);
+    long fd = sc_open_flags(SC_LOG_PATH, SC_O_WRONLY | SC_O_CREAT | SC_O_APPEND, 0644);
     if (fd >= 0) {
-        sc_sys3(SC_SYS_WRITE, fd, (long)buf, (long)len);
-        sc_sys3(SC_SYS_CLOSE, fd, 0, 0);
+        sc_write_fd(fd, buf, (long)len);
+        sc_close_fd(fd);
     }
-    fd = sc_sys3(SC_SYS_OPEN, (long)SC_LOG_KEEP,
-                 SC_O_WRONLY | SC_O_CREAT | SC_O_APPEND, 0644);
+    fd = sc_open_flags(SC_LOG_KEEP, SC_O_WRONLY | SC_O_CREAT | SC_O_APPEND, 0644);
     if (fd >= 0) {
-        sc_sys3(SC_SYS_WRITE, fd, (long)buf, (long)len);
-        sc_sys3(SC_SYS_CLOSE, fd, 0, 0);
+        sc_write_fd(fd, buf, (long)len);
+        sc_close_fd(fd);
     }
 }
 
@@ -214,75 +244,96 @@ static void sc_log_bytes(const char *tag, const uint8_t *src, int n)
     sc_log_raw(buf, (int)(p - buf));
 }
 
-/* ---- /proc/self/maps parser ------------------------------------------- */
-static int sc_has(const char *line, const char *needle)
+/* ---- /proc/self/maps parser ------------------------------------------- *
+ *
+ * The needle is a literal inside this function and every syscall goes through
+ * a noinline leaf, so no value has to survive an inline asm block. Both
+ * matter: the first version let gcc hoist the null check of the needle into
+ * a register that the open() flags had just overwritten, so the search never
+ * ran and the base came out as 0.
+ */
+static int sc_str_eq(const char *a, const char *b)
+{
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
+/* Is the needle anywhere in the line? */
+static int sc_line_has(const char *line, const char *needle)
 {
     const char *p = line;
     while (*p) {
-        const char *q = needle;
-        while (*q && *p == *q) { p++; q++; }
-        if (!*q) { return 1; }
+        if (sc_str_eq(p, needle)) { return 1; }
         p++;
     }
     return 0;
 }
 
-static uint32_t sc_hex(const char **pp)
+/* The start address of the executable mapping of a maps line. The first
+ * r-xp segment starts at file offset 0 and the ELF vaddr of the code equals
+ * that file offset. */
+static uint32_t sc_line_base(const char *line)
 {
-    const char *p = *pp;
+    const char *p = line;
     uint32_t v = 0;
-    for (;;) {
-        char c = *p++;
+    int any = 0;
+    while (*p) {
+        char c = *p;
         uint32_t d;
         if (c >= 0x30 && c <= 0x39) { d = (uint32_t)(c - 0x30); }
         else if (c >= 0x61 && c <= 0x66) { d = (uint32_t)(c - 0x61 + 10); }
         else if (c >= 0x41 && c <= 0x46) { d = (uint32_t)(c - 0x41 + 10); }
         else { break; }
         v = (v << 4) | d;
+        any = 1;
+        p++;
     }
-    *pp = p;
+    if (!any || *p != 0x2d) { return 0; }
+    while (*p && *p != 0x20) { p++; }     /* the high end of the range */
+    while (*p == 0x20) { p++; }
+    if (p[0] != 0x72 || p[1] != 0x2d || p[2] != 0x78) { return 0; }  /* r-x */
     return v;
 }
 
-/* The executable mapping of the library: the first r-xp segment starts at file
- * offset 0, and the ELF vaddr of the code equals that file offset. */
-static uint32_t sc_map_line_base(const char *line, const char *name)
+static uint32_t sc_find_base(void)
 {
-    if (!sc_has(line, name)) { return 0; }
-    const char *p = line;
-    uint32_t lo = sc_hex(&p);
-    if (*p != 0x2d) { return 0; }
-    p++;
-    sc_hex(&p);
-    while (*p == 0x20) { p++; }
-    if (!p[0] || !p[1] || p[2] != 0x78) { return 0; }   /* perms[2] must be x */
-    return lo;
-}
-
-static uint32_t sc_find_base(const char *name)
-{
-    long fd = sc_sys3(SC_SYS_OPEN, (long)SC_MAPS_PATH, 0, 0);
-    if (fd < 0) { return 0; }
-    char chunk[512];
+    char chunk[4096];
     char line[256];
-    int llen = 0;
+    long used = 0;
     uint32_t base = 0;
+    long fd = sc_open_flags(SC_MAPS_PATH, 0, 0);
+    SC->map_rc = (uint32_t)fd;
+    if (fd < 0) { return 0; }
     for (;;) {
-        long n = sc_sys3(SC_SYS_READ, fd, (long)chunk, 512);
+        long n = sc_read_fd(fd, chunk, (long)sizeof(chunk));
         if (n <= 0) { break; }
+        SC->map_bytes += (uint32_t)n;
         for (long i = 0; i < n; i++) {
             char c = chunk[i];
             if (c == 0x0a) {
-                line[llen] = 0;
-                if (!base) { base = sc_map_line_base(line, name); }
-                llen = 0;
-            } else if (llen < 250) {
-                line[llen++] = c;
+                line[used] = 0;
+                used = 0;
+                if (sc_line_has(line, "libBizFw.so")) {
+                    base = sc_line_base(line);
+                    if (base) { break; }
+                }
+            } else if (used < (long)sizeof(line) - 1) {
+                line[used++] = c;
             }
         }
+        if (base) { break; }
     }
-    sc_sys3(SC_SYS_CLOSE, fd, 0, 0);
+    sc_close_fd(fd);
     return base;
+}
+
+/* The first bytes of the mapping must be the ELF header. That turns a wrong
+ * base into a visible log line instead of a crash on a bad jump. */
+static uint32_t sc_elf_ok(uint32_t base)
+{
+    if (base < 0x03000000u || base > 0x0a000000u) { return 0; }
+    const volatile uint32_t *h = (const volatile uint32_t *)(uintptr_t)base;
+    return (*h == 0x464c457fu) ? 1u : 0u;    /* "\x7fELF" */
 }
 
 /* ---- config file ------------------------------------------------------ */
@@ -449,12 +500,10 @@ static void sc_session(uint32_t base, uint32_t cid, uint32_t mix, uint32_t mix2,
 /* The first press of a boot starts a fresh trace; later presses append. */
 static void sc_log_reset(void)
 {
-    long fd = sc_sys3(SC_SYS_OPEN, (long)SC_LOG_PATH,
-                      SC_O_WRONLY | SC_O_CREAT | SC_O_TRUNC, 0644);
-    if (fd >= 0) { sc_sys3(SC_SYS_CLOSE, fd, 0, 0); }
-    fd = sc_sys3(SC_SYS_OPEN, (long)SC_LOG_KEEP,
-                 SC_O_WRONLY | SC_O_CREAT | SC_O_TRUNC, 0644);
-    if (fd >= 0) { sc_sys3(SC_SYS_CLOSE, fd, 0, 0); }
+    long fd = sc_open_flags(SC_LOG_PATH, SC_O_WRONLY | SC_O_CREAT | SC_O_TRUNC, 0644);
+    if (fd >= 0) { sc_close_fd(fd); }
+    fd = sc_open_flags(SC_LOG_KEEP, SC_O_WRONLY | SC_O_CREAT | SC_O_TRUNC, 0644);
+    if (fd >= 0) { sc_close_fd(fd); }
 }
 
 __attribute__((visibility("default")))
@@ -463,13 +512,15 @@ int sc_life(int on)
     SC->magic = SC_MAGIC;
     uint32_t base = SC->base;
     if (!base) {
-        base = sc_find_base("/usr/lib/libBizFw.so");
-        if (!base) { base = sc_find_base("libBizFw.so"); }
+        base = sc_find_base();
         SC->base = base;
+        SC->elf_ok = sc_elf_ok(base);
+        sc_log("base", base, SC->elf_ok);
+        sc_log("map", SC->map_rc, SC->map_bytes);
     }
     if (!base) {
         sc_set_text("no libBizFw");
-        sc_log("nobase", 0, 0);
+        sc_log("nobase", SC->map_rc, SC->map_bytes);
         return -1;
     }
     if (on) {

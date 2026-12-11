@@ -36,6 +36,15 @@ if "$OBJDUMP" -d "$OUT/sc.elf" | grep -qE "<(memcpy|memset|__aeabi_[a-z]*)>"; th
 fi
 
 "$OBJDUMP" -d "$OUT/sc.elf" > "$OUT/sc.dis"
+
+# The maps parser must not contain a syscall. When it did, gcc hoisted the
+# "needle is not null" check of the inlined parse helper into a register that
+# the open() flags had just overwritten, so the search was skipped for every
+# line, the library base came out as 0 and the mod silently did nothing.
+if "$OBJDUMP" -d "$OUT/sc.elf" | sed -n '/<sc_find_base>:/,/^$/p' | grep -q "svc"; then
+    echo "sc_find_base must not contain a syscall (gcc register hazard)" >&2
+    exit 1
+fi
 arm-linux-gnueabi-nm -n "$OUT/sc.elf" > "$OUT/sc.sym"
 
 # No --reloc-layout: the mod resolves libBizFw.so at runtime out of
