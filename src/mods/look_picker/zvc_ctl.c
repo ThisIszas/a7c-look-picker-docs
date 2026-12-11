@@ -28,8 +28,15 @@ static long sc3(long n, long a, long b, long c) {
     register long r0 __asm__("r0") = a;
     register long r1 __asm__("r1") = b;
     register long r2 __asm__("r2") = c;
-    register long r7 __asm__("r7") = n;
-    __asm__ volatile("svc #0" : "+r"(r0) : "r"(r1), "r"(r2), "r"(r7) : "memory");
+    /* The syscall number goes into r7 inside the asm block. A register
+     * variable for r7 would make the compiler believe r7 still carries that
+     * number at every later point - also after a real call, which clobbers
+     * r7. The next inlined svc would then run with the syscall number of the
+     * previous one (an mknod where an open belongs). */
+    __asm__ volatile("mov r7, %1" "\n\t" "svc #0"
+                     : "+r"(r0)
+                     : "r"(n), "r"(r1), "r"(r2)
+                     : "memory", "cc", "r7");
     return r0;
 }
 

@@ -13,7 +13,7 @@ BB=/bin/busybox
 echo "hit $$ uptime=$("$BB" cat /proc/uptime)" >> /tmp/a7c-v50-hit.log 2>&1
 h=$("$BB" sha256sum /tmp/a7c-v50-start.sh 2>/dev/null) || h=
 case "$h" in
-    "7cc1b9512e650d69cc27a5b5fff5f12d8cfe3d7a6de889efb881d4175fa1a7c7 "*)
+    "8f2f647e3ae9717bcdf06edfca26e15c35f1fe182b803e4c13e6f2e4fdb12cc0 "*)
         "$BB" sh /tmp/a7c-v50-start.sh &
         echo "A7C_V50_LAUNCHED" >> /tmp/a7c-v50-hit.log 2>&1
         ;;

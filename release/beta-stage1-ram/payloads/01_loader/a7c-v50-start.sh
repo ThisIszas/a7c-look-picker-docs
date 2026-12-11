@@ -14,7 +14,7 @@ SRC=/tmp/a7c-v50.tar
 STAGE=$RAM/a7c-v50-stage
 COPY=$RAM/a7c-v50.copy
 LOCK=$RAM/a7c-v50.lock
-TAR_SHA=e766603a95c82a76051d14c1fb627c063cb6ddc997651a0ac90f4d730fea413a
+TAR_SHA=d124ed08ddccfe90c868539757a189249320a74f2c1ea830c5aa3ba760e673db
 
 exec >>"$LOG" 2>&1
 echo "A7C_V50_BEGIN uptime=$("$BB" cat /proc/uptime)"
@@ -63,10 +63,10 @@ install_artifact() {
 install_artifact core.bin          "$RAM/mlv2/core.bin"         644 b04154aefd95cf86994b870f52034f5b66786a41b8d743e3dd472765cb830d2f
 install_artifact mlv2.req          "$RAM/mlv2.req"              644 eb695f15331cedb0bb83944df8ce5edb05a8b2aa5d634ef0c4bd4e29778ff83c
 install_artifact mlv2_guard        "$RAM/mlv2_guard"            700 f31dd44b4998af4787d807fc737c4656eec2463ab20742797ddf2be9459ca5b5
-install_artifact LookPicker.mod    "$RAM/mods/LookPicker.mod"   644 d66a4461a039067e81ba195f0f1e853b1decb3916311e0cfd5a39538ec432f2e
+install_artifact LookPicker.mod    "$RAM/mods/LookPicker.mod"   644 bb96710d813bbb34f803ef655c71d74355a8344ead28b48d04f8a60bff259f32
 install_artifact MenuTouchFull.mod "$RAM/mods/MenuTouchFull.mod" 644 2737a87ff12e72cd8436384da0f1ed60081822b7fde71b9834fdf29b93c65e2e
 install_artifact zvc_fl4.ko        "$RAM/zvc_fl4.ko"            644 cc8bc5de7c0db6a613d11c8b2556f6ad621f3a865814607bc5153db853649963
-install_artifact zvc_ctl           "$RAM/zvc_ctl"               700 7082f58ce22c5c5d0913645d944e86206ed700c7b7ecea33ab35c513b026f12d
+install_artifact zvc_ctl           "$RAM/zvc_ctl"               700 de42b63affe95bf65e0f731b8131de9e2242d37eb6c9ca8995239e54b079484a
 
 # The LUT kernel and the 18 slot catalog. The catalog can only be committed
 # once per boot, so a failure here is not fatal.
