@@ -85,7 +85,7 @@ class PayloadSpec:
     expected_sha256: str
 
 
-# Locked Stage 1 Beta manifest (total = 171,772 B = 167.7 KiB)
+# Locked Stage 1 Beta manifest (total = 171,876 B = 167.8 KiB)
 BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
     PayloadSpec(
         rel_src="payloads/01_loader/mlv2_guard_compact.elf",
@@ -105,8 +105,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/01_loader/core.bin",
         camera_dest="/tmp_bt/mlv2/core.bin",
         mode="644",
-        expected_bytes=15976,
-        expected_sha256="ac0c5192e846f239f066fe0d40d713bddeb56990842906f9988e61e04131f028",
+        expected_bytes=16080,
+        expected_sha256="b04154aefd95cf86994b870f52034f5b66786a41b8d743e3dd472765cb830d2f",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/a7c_soundhook_compact.elf",
@@ -162,21 +162,21 @@ CHAIN_PAYLOADS: tuple[PayloadSpec, ...] = (
         camera_dest="/tmp_bt/a7c-v50.tar",
         mode="644",
         expected_bytes=174080,
-        expected_sha256="263989f0b3f99cc4c437a125e1207ec7428008da062c289d981529af190f549f",
+        expected_sha256="4959d6520b56e34de7cd4f7d4447a071908bbd90fd42d365a699bea65c52f3a3",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/a7c-v50-start.sh",
         camera_dest="/tmp_bt/a7c-v50-start.sh",
         mode="644",
         expected_bytes=5129,
-        expected_sha256="c397633251fce8f688e5b05265ae8dfdfba7f5be39065507f19d4aa74279654b",
+        expected_sha256="c94ad9226a4ed23f87e51a9c8f1d2376e0aab472356d54c2a1e60f1bdeed46f1",
     ),
     PayloadSpec(
         rel_src="payloads/01_loader/autoexec.v50.sh",
         camera_dest="/tmp_bt/autoexec.v50.sh",
         mode="644",
         expected_bytes=962,
-        expected_sha256="32577de7e21280aa8d7e5029091a169c2482e9d3169898ce292ac1a60bf5cefe",
+        expected_sha256="2d1a68210551325b807da02a9f7a6f9623bfb83c22b0ed0e99d009aaa8123abc",
     ),
 )
 
@@ -231,16 +231,17 @@ FLASH_PRELOAD = "/etc/ld.so.preload"
 FLASH_PRELOAD_BACKUP = "/etc/ld.so.preload.orig"
 FLASH_HOOK_SO = "/etc/a6400-autoexec.so"
 FLASH_BEEPLIST = "/tmp/beeplist.txt"
-FLASH_AUTOEXEC_V50_SHA256 = "9a7683420db545d7526417d3ff8330ac70b717bfed0627c9e233cbc4d53b7bff"
+FLASH_AUTOEXEC_V50_SHA256 = "2d1a68210551325b807da02a9f7a6f9623bfb83c22b0ed0e99d009aaa8123abc"
 # Every boot entry this project has ever written to the camera. A mismatch
 # against this set means the camera carries an unknown entry and we refuse to
 # overwrite it.
 FLASH_AUTOEXEC_KNOWN_SHA256 = (
     "ffb1fa65e7650432e2b27faa58a69bd53bb5a17375f9ffdc5c7d32a902504b2d",  # stock entry
     "bcc4c911a9c5bd5fa4ce90939e039844c79aa60e11818bd8417ef6ef31925df8",  # V5.0 entry (rev 1)
+    "9a7683420db545d7526417d3ff8330ac70b717bfed0627c9e233cbc4d53b7bff",  # V5.0 entry (rev 2, the one on the camera right now)
 )
-FLASH_V50_TAR_SHA256 = "2f5dddefb9fb1d25350419b87e89dda3c7af77c91deac35224e26a6e431d17d1"
-FLASH_V50_START_SHA256 = "5002d419d5ca5cbeb38e1209784cb8d304b4bd6a7ce71901e92605c5aaa8476b"
+FLASH_V50_TAR_SHA256 = "4959d6520b56e34de7cd4f7d4447a071908bbd90fd42d365a699bea65c52f3a3"
+FLASH_V50_START_SHA256 = "c94ad9226a4ed23f87e51a9c8f1d2376e0aab472356d54c2a1e60f1bdeed46f1"
 FLASH_AUTOEXEC_BACKUP = "/etc/autoexec.sh.orig"
 FLASH_V50_TAR = "/tmp/a7c-v50.tar"
 FLASH_V50_START = "/tmp/a7c-v50-start.sh"

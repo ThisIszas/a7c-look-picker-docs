@@ -479,6 +479,9 @@ static int mtl_install(uint32_t bias) {
     static const uint8_t orig[12] = {0xf8u, 0xb5u, 0x00u, 0xafu, 0x0du, 0x46u,
                                      0x04u, 0x46u, 0xffu, 0xf7u, 0xe2u, 0xffu};
     if (ml_memcmp((const void *)site, orig, sizeof(orig)) != 0) {
+        /* What the site holds right now: the four halfwords of the jump. */
+        mtl_note("mtl_sig", (mtl_rd16(site) << 16) | mtl_rd16(site + 4u));
+        mtl_note("mtl_sig2", (mtl_rd16(site + 8u) << 16) | mtl_rd16(site + 10u));
         if (!mtl_is_ours(site)) {
             mtl_note("mtl_orig", mtl_rd32(site));
             return 0;
@@ -1932,6 +1935,9 @@ int core_init(ShimState *s) {
     s->after_refresh = core_after_refresh;
     s->before_enter = core_before_enter;
     ml_log("core_init", CTX_VERSION);
+    /* Every core image is mapped at its own address, so this tells the log
+     * which copy of the core is running. */
+    ml_log("core_at", (uint32_t)(uintptr_t)&core_init);
     if (core_view_bias) ml_log("core_view_bias", core_view_bias);
     {
         SmodRelocLib lib;
