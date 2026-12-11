@@ -643,6 +643,8 @@ def _collect_status(camera) -> dict:
         # survives the battery pull that a freeze needs.
         ("shutter_sound_log", "/tmp_bt/mods/shutter_sound.log"),
         ("shutter_sound_log_keep", "/tmp/a7c_shutter.log"),
+        # The focus bracket worker writes its trace here (persistent vfat).
+        ("focus_bracket_log", "/tmp/a7c_fb.log"),
     ):
         out[tag] = _read_camera_file(camera, path)
         print("[a7c-beta] %s (%s, %d B):" % (tag, path, out[tag].get("bytes", 0)), flush=True)
