@@ -37,3 +37,7 @@ submicro_frames*.bin
 .mcp.json
 .DS_Store
 Thumbs.db
+
+# Files pulled off the camera by --mode inspect-bootchain (camera binaries,
+# boot scripts, preload configuration) - never commit them.
+release/beta-stage1-ram/bootchain_dumps/

@@ -276,6 +276,37 @@ FLASH_PROBE_RE = re.compile(
     r"|/tmp/a7c-v50probe2|/tmp/a7c-v50\.fcprobe)$"
 )
 
+# The chain temporary file is created by this tool (zvc_ctl put) and is left
+# behind when a put fails. Removing it is the only cleanup it may do.
+FLASH_CHAIN_TMP_RM_RE = re.compile(r"^/tmp_bt/zvc_ctl rm /tmp/a7c-v50\.tar\.tmp$")
+
+
+def exec_flash_chain_tmp_rm(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
+    if not FLASH_CHAIN_TMP_RM_RE.fullmatch(cmd.strip()):
+        raise ValueError(f"Blocked flash unlink command (not whitelisted): {cmd!r}")
+    return _exec_framed_shell(dev, tag, cmd, timeout)
+
+
+# The spent one-shot bundles. Each of them has a .used marker next to it, and
+# the boot scripts skip a bundle whose marker exists, so they will never run
+# again. Removing them frees the persistent vfat partition, which was full.
+FLASH_STALE_TMP_RM_RE = re.compile(
+    r"^/tmp_bt/zvc_ctl rm (/tmp/a7c-v41-test" + chr(92) + ".tar|/tmp/a7c-history-once"
+    + chr(92) + ".tar|/tmp/a7c-viewer-once" + chr(92) + ".tar)$"
+)
+
+STALE_TMP_PATHS = (
+    "/tmp/a7c-v41-test.tar",
+    "/tmp/a7c-history-once.tar",
+    "/tmp/a7c-viewer-once.tar",
+)
+
+
+def exec_flash_stale_rm(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
+    if not FLASH_STALE_TMP_RM_RE.fullmatch(cmd.strip()):
+        raise ValueError(f"Blocked flash unlink command (not whitelisted): {cmd!r}")
+    return _exec_framed_shell(dev, tag, cmd, timeout)
+
 
 def exec_flash_probe(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
     if not FLASH_PROBE_RE.fullmatch(cmd.strip()):
@@ -668,6 +699,9 @@ def _collect_status(camera) -> dict:
         # (the vfat /tmp can be full) and to the persistent partition second.
         ("focus_bracket_log", "/tmp/a7c_fb.log"),
         ("focus_bracket_log_ram", "/tmp_bt/a7c_fb.log"),
+        # The chain temporary file: a failed put leaves it behind and it eats
+        # the free space of the vfat partition.
+        ("chain_tmp", "/tmp/a7c-v50.tar.tmp"),
     ):
         out[tag] = _read_camera_file(camera, path)
         print("[a7c-beta] %s (%s, %d B):" % (tag, path, out[tag].get("bytes", 0)), flush=True)
@@ -1001,6 +1035,12 @@ def _install_v50_chain(camera, dev, chain_payloads) -> dict:
     ]
     for dst, data in steps:
         src_ram = _chain_ram_source(dst)
+        # A previous failed put left the temporary file behind, and it holds
+        # the free space of the partition.
+        rm_tmp = exec_flash_chain_tmp_rm(camera.dev, "rm_chain_tmp",
+                                         "/tmp_bt/zvc_ctl rm /tmp/a7c-v50.tar.tmp")
+        print(f"[a7c-beta] FLASH CLEAN /tmp/a7c-v50.tar.tmp: "
+              f"rc={rm_tmp['exit_code']} {rm_tmp['output'].strip()}", flush=True)
         print(f"[a7c-beta] FLASH WRITE {dst} ({len(data)} B) via {src_ram}...", flush=True)
         out["writes"].append(_flash_write(camera, dev, dst, src_ram, data))
 
@@ -1167,6 +1207,18 @@ def run_session(
                 res = exec_flash_rm(camera.dev, "rm_beeplist", "/tmp_bt/zvc_ctl rm " + FLASH_BEEPLIST)
                 record["beep_list_removed"] = res
                 print("[a7c-beta] " + res["output"].strip(), flush=True)
+                return
+
+            if mode == "clean-tmp-stale":
+                removed = []
+                for path in STALE_TMP_PATHS:
+                    res = exec_flash_stale_rm(camera.dev, "rm_stale",
+                                              f"/tmp_bt/zvc_ctl rm {path}")
+                    removed.append({"path": path, "exit_code": res["exit_code"],
+                                    "output": res["output"].strip()})
+                    print(f"[a7c-beta] CLEAN {path}: rc={res['exit_code']} "
+                          f"{res['output'].strip()}", flush=True)
+                record["stale_removed"] = removed
                 return
 
             if mode == "inspect-bootchain":
@@ -1362,6 +1414,7 @@ def main(argv: list[str] | None = None) -> int:
             "deploy",
             "status",
             "inspect-bootchain",
+            "clean-tmp-stale",
             "install-v50-chain",
             "enable-boot-hook",
             "disable-boot-hook",
@@ -1374,6 +1427,7 @@ def main(argv: list[str] | None = None) -> int:
             "verify-local (offline), check-only (read-only camera check), "
             "deploy (pure RAM /tmp_bt), status, "
             "inspect-bootchain (read-only pull of the persistent boot chain), "
+            "clean-tmp-stale (remove the three spent one-shot bundles from /tmp), "
             "install-v50-chain / enable-boot-hook / disable-boot-hook "
             "(PERSISTENT eMMC write, see DEPLOY_FOR_AGENT.md), "
             "install-beep-list / remove-beep-list (experimental custom beep list), "
