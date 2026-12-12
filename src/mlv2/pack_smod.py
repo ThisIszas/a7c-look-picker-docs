@@ -38,6 +38,17 @@ def fnv1a_32(data: bytes) -> int:
     return h
 
 
+def enc_utf8(text: str, cap: int) -> bytes:
+    """UTF-8 encode, keeping whole characters so the result stays valid UTF-8."""
+    out = bytearray()
+    for ch in text:
+        b = ch.encode("utf-8")
+        if len(out) + len(b) > cap:
+            break
+        out += b
+    return bytes(out)
+
+
 def extract_elf_text(elf_bytes: bytes, expected_code_addr: int | None = None) -> tuple[int, bytes, dict[str, int]]:
     hdr = struct.unpack_from("<16sHHIIIIIHHHHHH", elf_bytes)
     if hdr[0][:7] != b"\x7fELF\x01\x01\x01" or hdr[2] != 40 or hdr[-3] != 40:
@@ -93,7 +104,7 @@ def pack_smod(
     if (len(code) % 4) != 0 or not code:
         raise ValueError("Code must be non-empty and 4-byte aligned")
 
-    name_bytes = name.encode("ascii")[:31]
+    name_bytes = enc_utf8(name, 31)
     checksum = fnv1a_32(code)
     header = struct.pack(
         SMOD_V1_HEADER_FMT,
@@ -145,14 +156,14 @@ def pack_submenu_table(
             raise ValueError(f"submenu item {label!r} must have 2..{SUBMENU_MAX_OPTS} options")
         if not 0 <= default_idx < len(opts):
             raise ValueError(f"submenu item {label!r} default {default_idx} out of range")
-        lbl_b = label.encode("ascii")
+        lbl_b = enc_utf8(label, 23)
         if len(lbl_b) > 23:
-            raise ValueError(f"submenu label {label!r} exceeds 23 ASCII bytes")
+            raise ValueError(f"submenu label {label!r} exceeds 23 UTF-8 bytes")
         opt_blob = bytearray(SUBMENU_MAX_OPTS * 18)
         for idx, opt in enumerate(opts):
-            ob = opt.encode("ascii")
+            ob = enc_utf8(opt, 17)
             if len(ob) > 17:
-                raise ValueError(f"submenu option {opt!r} exceeds 17 ASCII bytes")
+                raise ValueError(f"submenu option {opt!r} exceeds 17 UTF-8 bytes")
             opt_blob[idx * 18 : idx * 18 + len(ob)] = ob
         body += struct.pack("<BB2x24s", len(opts), default_idx, lbl_b.ljust(24, b"\x00"))
         body += opt_blob
@@ -275,7 +286,7 @@ def pack_smod_v2(name, code, on_off=0, off_off=0, bss_size=0, hooks=(), flags=0)
         SMOD_MAGIC,
         2,
         flags,
-        name.encode("ascii")[:31],
+        enc_utf8(name, 31),
         len(code),
         fnv1a_32(code),
         bss_size,

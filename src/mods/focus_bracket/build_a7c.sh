@@ -1,5 +1,7 @@
 #!/bin/bash
-# Build FocusBracket.mod (SMOD v2 + ACTION + RLC1) for Sony ILCE-7C FW 2.00.
+# Build FocusBracket.mod (SMOD v2 + SUBMENU + RLC1) for Sony ILCE-7C FW 2.00.
+# The parameter panel is the core's nested submenu (SMNU): the mod has no --action,
+# so pressing it in the Mods page opens the panel instead of running right away.
 # Usage: bash src/mods/focus_bracket/build_a7c.sh [OUT_DIR]
 set -euo pipefail
 
@@ -43,14 +45,29 @@ fi
 "$OBJDUMP" -d "$OUT/fb.elf" > "$OUT/fb.dis"
 arm-linux-gnueabi-nm -n "$OUT/fb.elf" > "$OUT/fb.sym"
 
+# The panel rows, in the order the core renders them. The default indexes must
+# match FB_DEF_* in focus_bracket_mod.c: the core only pushes the table into the
+# bss when a row changes, so the mod starts from the same values.
+#   row 0  拍摄  待机 / 开始   - the trigger
+#   row 1  模式  自动 / 手动
+#   row 2  张数  5 / 8 / 10 / 15 / 20 / 30
+#   row 3  步进  1 / 2 / 3 / 5 / 6
+#   row 4  延迟  1.5 / 2 / 3 / 5 / 8 seconds
+# 76 = FB_SUB_OFF: magic (4) + status (72) in the bss area.
 python3 "$ROOT/src/mlv2/pack_smod.py" \
     --elf "$OUT/fb.elf" \
-    --name "Focus Bracket" \
+    --name "对焦包围" \
     --on fb_life \
     --off fb_life \
-    --action \
     --bss 256 \
     --reloc-layout "$LAYOUT" \
+    --submenu-item "拍摄:0:待机|开始" \
+    --submenu-item "模式:0:自动|手动" \
+    --submenu-item "张数:2:5|8|10|15|20|30" \
+    --submenu-item "步进:3:1|2|3|5|6" \
+    --submenu-item "延迟:2:1.5|2|3|5|8" \
+    --submenu-bss-off 76 \
+    --submenu-cfg fb_cfg \
     --out "$OUT/FocusBracket.mod" | tee "$OUT/pack.json"
 
 echo "Built $OUT/FocusBracket.mod"
