@@ -19,13 +19,15 @@
 
 #define FB_MAGIC 0x46534c31u   /* "1SLF": the core checks bss[0] for this */
 
-/* The rows of the parameter panel, in the order the core renders them. */
-#define FB_SUB_COUNT 5u
+/* The rows of the parameter panel, in the order the core renders them.
+ * Four parameter rows on purpose: the core shows 2 + sub_count rows and fits
+ * 6 per page, so four rows keep the whole panel on ONE page - no paging and
+ * no chance of the labels drifting away from the visible window. */
+#define FB_SUB_COUNT 4u
 #define FB_SUB_ACTION 0u   /* 待机 / 开始  - the trigger                */
-#define FB_SUB_MODE   1u   /* 自动 / 手动                               */
-#define FB_SUB_SHOTS  2u   /* 5 / 8 / 10 / 15 / 20 / 30                 */
-#define FB_SUB_STEP   3u   /* 1 / 2 / 3 / 5 / 6  (focus step magnitude)  */
-#define FB_SUB_DELAY  4u   /* 1.5 / 2 / 3 / 5 / 8 seconds               */
+#define FB_SUB_SHOTS  1u   /* 5 / 8 / 10 / 15 / 20 / 30                 */
+#define FB_SUB_STEP   2u   /* 1 / 2 / 3 / 5 / 6  (focus step magnitude)  */
+#define FB_SUB_DELAY  3u   /* 1.5 / 2 / 3 / 5 / 8 seconds               */
 
 /* Offset of FB->sub inside the bss area. magic (4) + status (72) = 76. */
 #define FB_SUB_OFF 76u

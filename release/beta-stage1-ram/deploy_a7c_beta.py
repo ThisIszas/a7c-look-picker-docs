@@ -127,8 +127,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/02_mods/FocusBracket.mod",
         camera_dest="/tmp_bt/mods/FocusBracket.mod",
         mode="644",
-        expected_bytes=4220,
-        expected_sha256="a1beafcc8736aa6a1ea56510e8fb7b67c3efe7c21ca1e8fcf5d0587dfa578be6",
+        expected_bytes=4064,
+        expected_sha256="2c0a616eadf72adaf6812c57cfda031b2043331c1c88d06427f8338b24e8851f",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/ScreenCal.mod",

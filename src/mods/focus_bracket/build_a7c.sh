@@ -49,10 +49,11 @@ arm-linux-gnueabi-nm -n "$OUT/fb.elf" > "$OUT/fb.sym"
 # match FB_DEF_* in focus_bracket_mod.c: the core only pushes the table into the
 # bss when a row changes, so the mod starts from the same values.
 #   row 0  拍摄  待机 / 开始   - the trigger
-#   row 1  模式  自动 / 手动
-#   row 2  张数  5 / 8 / 10 / 15 / 20 / 30
-#   row 3  步进  1 / 2 / 3 / 5 / 6
-#   row 4  延迟  1.5 / 2 / 3 / 5 / 8 seconds
+#   row 1  张数  5 / 8 / 10 / 15 / 20 / 30
+#   row 2  步进  1 / 2 / 3 / 5 / 6
+#   row 3  延迟  1.5 / 2 / 3 / 5 / 8 seconds
+# Four parameter rows on purpose: 2 (Back + Mod Status) + 4 = 6 rows = exactly
+# one page, so the panel never has to be paged.
 # 76 = FB_SUB_OFF: magic (4) + status (72) in the bss area.
 python3 "$ROOT/src/mlv2/pack_smod.py" \
     --elf "$OUT/fb.elf" \
@@ -62,7 +63,6 @@ python3 "$ROOT/src/mlv2/pack_smod.py" \
     --bss 256 \
     --reloc-layout "$LAYOUT" \
     --submenu-item "拍摄:0:待机|开始" \
-    --submenu-item "模式:0:自动|手动" \
     --submenu-item "张数:2:5|8|10|15|20|30" \
     --submenu-item "步进:3:1|2|3|5|6" \
     --submenu-item "延迟:2:1.5|2|3|5|8" \

@@ -1,9 +1,13 @@
 /* focus_bracket_mod.c - the mlv2 side of the FocusBracket mod (ours).
  *
  * The mod is a toggle item in the Mods page. Pressing it opens the core's
- * nested submenu: the parameter panel (SMNU). There the user picks the mode,
- * the frame count, the focus step and the delay, and the bracket starts when
- * the "拍摄" row is switched to "开始".
+ * nested submenu: the parameter panel (SMNU). There the user picks the frame
+ * count, the focus step and the delay, and the bracket starts when the "拍摄"
+ * row is switched to "开始".
+ *
+ * There is no 自动/手动 switch: the value that runs is always the one the user
+ * picked, and the default indexes are the configuration that was verified on
+ * the camera (10 frames, step 5, delay 3000 ms).
  *
  * The core pushes the chosen option indexes into the mod's own bss area
  * (FB->sub) right before it calls fb_cfg(2), so the mod reads the settings
@@ -22,15 +26,15 @@ void fb_backend_uninstall(void);
 /* Defaults. These must match the default indexes that build_a7c.sh packs
  * into the SMNU table: the core only pushes the table into the bss when the
  * user changes a row, so the mod has to start from the same values. */
-#define FB_DEF_MODE   0u   /* 自动 */
 #define FB_DEF_SHOTS  2u   /* 10 张 */
 #define FB_DEF_STEP   3u   /* 步进 5 */
 #define FB_DEF_DELAY  2u   /* 3 秒 */
 
-/* The automatic mode uses the values that were verified on the camera. */
-#define FB_AUTO_SHOTS 10u
-#define FB_AUTO_STEP  5u
-#define FB_AUTO_DELAY 3000u
+/* The defaults are the configuration that was verified on the camera, so an
+ * untouched panel runs exactly that. */
+#define FB_DEF_SHOTS_N 10u
+#define FB_DEF_STEP_N   5u
+#define FB_DEF_DELAY_N 3000u
 
 static const uint16_t fb_shot_opts[6] = {5u, 8u, 10u, 15u, 20u, 30u};
 static const uint8_t  fb_step_opts[5] = {1u, 2u, 3u, 5u, 6u};
@@ -73,21 +77,20 @@ static int fb_post_menu_key(void)
 /* Start a bracket with the settings of the panel. */
 static void fb_run_now(void)
 {
-    uint32_t shots = FB_AUTO_SHOTS;
-    uint32_t step = FB_AUTO_STEP;
-    uint32_t delay = FB_AUTO_DELAY;
+    uint32_t shots = FB_DEF_SHOTS_N;
+    uint32_t step = FB_DEF_STEP_N;
+    uint32_t delay = FB_DEF_DELAY_N;
     uint8_t si, ti, di;
 
     if (FB->busy) { fb_status("进行中"); return; }
 
-    if (FB->sub[FB_SUB_MODE] == 1u) {         /* 手动 */
-        si = FB->sub[FB_SUB_SHOTS];
-        ti = FB->sub[FB_SUB_STEP];
-        di = FB->sub[FB_SUB_DELAY];
-        if (si < 6u) { shots = fb_shot_opts[si]; }
-        if (ti < 5u) { step = fb_step_opts[ti]; }
-        if (di < 5u) { delay = fb_delay_opts[di]; }
-    }
+    /* The panel always holds the values the user picked. */
+    si = FB->sub[FB_SUB_SHOTS];
+    ti = FB->sub[FB_SUB_STEP];
+    di = FB->sub[FB_SUB_DELAY];
+    if (si < 6u) { shots = fb_shot_opts[si]; }
+    if (ti < 5u) { step = fb_step_opts[ti]; }
+    if (di < 5u) { delay = fb_delay_opts[di]; }
 
     /* The capture hook also resolves the live libObj.so base, so install it
      * before the menu key: the camera has to be on the shooting screen when
@@ -120,7 +123,6 @@ int fb_life(int on)
 {
     if (on) {
         FB->magic = FB_MAGIC;
-        FB->sub[FB_SUB_MODE] = (uint8_t)FB_DEF_MODE;
         FB->sub[FB_SUB_SHOTS] = (uint8_t)FB_DEF_SHOTS;
         FB->sub[FB_SUB_STEP] = (uint8_t)FB_DEF_STEP;
         FB->sub[FB_SUB_DELAY] = (uint8_t)FB_DEF_DELAY;
