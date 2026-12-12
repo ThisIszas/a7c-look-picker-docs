@@ -330,6 +330,22 @@ def exec_flash_stale_rm(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
         raise ValueError(f"Blocked flash unlink command (not whitelisted): {cmd!r}")
     return _exec_framed_shell(dev, tag, cmd, timeout)
 
+# The only unlink this tool may perform on the persistent flash for the boot
+# chain itself: the preload line and the two bundle files this project wrote.
+# Every path is pinned to a hash that must match on the camera first, so an
+# unknown file aborts the whole removal instead of being deleted.
+FLASH_CHAIN_RM_RE = re.compile(
+    r"^/tmp_bt/zvc_ctl rm (/etc/ld\.so\.preload"
+    r"|/tmp/a7c-v50\.tar|/tmp/a7c-v50-start\.sh)$"
+)
+
+
+def exec_flash_chain_rm(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
+    if not FLASH_CHAIN_RM_RE.fullmatch(cmd.strip()):
+        raise ValueError(f"Blocked flash unlink command (not whitelisted): {cmd!r}")
+    return _exec_framed_shell(dev, tag, cmd, timeout)
+
+
 
 def exec_flash_probe(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
     if not FLASH_PROBE_RE.fullmatch(cmd.strip()):
@@ -1299,6 +1315,16 @@ def run_session(
                 record["stale_removed"] = removed
                 return
 
+            if mode == "remove-v50-chain":
+                record["v50_chain_removed"] = _remove_v50_chain(camera, camera.dev)
+                print(
+                    "[a7c-beta] Persistent V5.0 boot chain removed. The camera is back to the "
+                    "stock boot entry; cold boot (battery out 30 s) to confirm the Mods tab "
+                    "is gone.",
+                    flush=True,
+                )
+                return
+
             if mode == "pull-color-libs":
                 record["color_libs"] = _pull_color_libs(camera, pull_dir)
                 try:
@@ -1493,6 +1519,109 @@ def run_session(
     return 0
 
 
+def _remove_v50_chain(camera, dev) -> dict:
+    """Remove the persistent V5.0 boot chain this project wrote.
+
+    Fail closed. Every file is matched against the hash this project pinned
+    for it before anything is touched, and an unknown file aborts the whole
+    operation. The stock boot entry is restored from the backup the install
+    mode wrote, so the camera ends up in the state it had before this
+    project ever wrote to its flash.
+    """
+    out: dict = {}
+
+    resp, live = _pull_camera_file(camera, FLASH_AUTOEXEC_PATH)
+    live_sha = _sha256_hex(live or b"")
+    out["autoexec_live"] = {"status": resp, "bytes": len(live or b""), "sha256": live_sha}
+    print(
+        f"[a7c-beta] live {FLASH_AUTOEXEC_PATH}: {len(live or b'')} B sha256={live_sha}",
+        flush=True,
+    )
+    if live_sha not in FLASH_AUTOEXEC_KNOWN_SHA256:
+        raise RuntimeError(
+            f"REFUSING to touch {FLASH_AUTOEXEC_PATH}: sha256={live_sha} is not a known entry "
+            "of this project. Nothing was changed."
+        )
+
+    bresp, orig = _pull_camera_file(camera, FLASH_AUTOEXEC_BACKUP)
+    orig_sha = _sha256_hex(orig or b"")
+    out["autoexec_backup"] = {"status": bresp, "bytes": len(orig or b""), "sha256": orig_sha}
+    print(
+        f"[a7c-beta] backup {FLASH_AUTOEXEC_BACKUP}: {len(orig or b'')} B sha256={orig_sha}",
+        flush=True,
+    )
+    if orig_sha != FLASH_AUTOEXEC_LIVE_SHA256:
+        raise RuntimeError(
+            f"REFUSING to restore {FLASH_AUTOEXEC_PATH}: the backup holds sha256={orig_sha}, "
+            f"expected the stock entry {FLASH_AUTOEXEC_LIVE_SHA256}. Nothing was changed."
+        )
+
+    presp, pre = _pull_camera_file(camera, FLASH_PRELOAD)
+    pre_bytes = bytes(pre or b"")
+    out["preload_before"] = {
+        "status": presp,
+        "bytes": len(pre_bytes),
+        "sha256": _sha256_hex(pre_bytes),
+    }
+    expected_pre = (FLASH_HOOK_SO + "\n").encode("ascii")
+    if pre_bytes and pre_bytes != expected_pre:
+        raise RuntimeError(
+            f"REFUSING to touch {FLASH_PRELOAD}: it holds {pre_bytes!r}, which is not the "
+            f"single line this project wrote ({expected_pre!r}). Nothing was changed."
+        )
+
+    for path, want in (
+        (FLASH_V50_TAR, FLASH_V50_TAR_SHA256),
+        (FLASH_V50_START, FLASH_V50_START_SHA256),
+    ):
+        r, body = _pull_camera_file(camera, path)
+        got = _sha256_hex(body or b"")
+        out.setdefault("chain_files", []).append(
+            {"path": path, "status": r, "bytes": len(body or b""), "sha256": got}
+        )
+        if got != want:
+            raise RuntimeError(
+                f"REFUSING to remove {path}: sha256={got} is not the pinned value {want}. "
+                "Nothing was changed."
+            )
+
+    # ---- the writes ----
+    upload_and_verify_ram_file(camera, "/tmp_bt/autoexec.orig", orig)
+    out["restore_autoexec"] = _flash_write(
+        camera, dev, FLASH_AUTOEXEC_PATH, "/tmp_bt/autoexec.orig", orig
+    )
+
+    for path in (FLASH_PRELOAD, FLASH_V50_TAR, FLASH_V50_START):
+        res = exec_flash_chain_rm(dev, "rm_chain", f"/tmp_bt/zvc_ctl rm {path}")
+        out.setdefault("unlinked", []).append(
+            {"path": path, "exit_code": res["exit_code"], "output": res["output"].strip()}
+        )
+        print(
+            f"[a7c-beta] UNLINKED {path}: rc={res['exit_code']} {res['output'].strip()}",
+            flush=True,
+        )
+        if res["exit_code"] != 0:
+            raise RuntimeError(f"unlink of {path} failed: {res}")
+
+    out["sync"] = exec_ram_shell(dev, "sync_chain", "busybox sync")
+
+    # ---- the verification ----
+    vresp, vlive = _pull_camera_file(camera, FLASH_AUTOEXEC_PATH)
+    vsha = _sha256_hex(vlive or b"")
+    out["autoexec_after"] = {"status": vresp, "bytes": len(vlive or b""), "sha256": vsha}
+    if vsha != FLASH_AUTOEXEC_LIVE_SHA256:
+        raise RuntimeError(
+            f"restore verification failed: {FLASH_AUTOEXEC_PATH} holds {vsha}"
+        )
+    for path in (FLASH_PRELOAD, FLASH_V50_TAR, FLASH_V50_START):
+        r, body = _pull_camera_file(camera, path)
+        out.setdefault("after", []).append(
+            {"path": path, "status": r, "bytes": len(body or b"")}
+        )
+    print("[a7c-beta] Persistent V5.0 boot chain removed and verified.", flush=True)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Sony ILCE-7C (FW 2.00) Stage 1 Beta Standalone Pure-RAM (/tmp_bt) Deployer"
@@ -1508,6 +1637,7 @@ def main(argv: list[str] | None = None) -> int:
             "pull-color-libs",
             "clean-tmp-stale",
             "install-v50-chain",
+            "remove-v50-chain",
             "enable-boot-hook",
             "disable-boot-hook",
             "install-beep-list",
@@ -1521,8 +1651,8 @@ def main(argv: list[str] | None = None) -> int:
             "inspect-bootchain (read-only pull of the persistent boot chain), "
             "pull-color-libs (read-only pull of the display libraries for screen-colour RE), "
             "clean-tmp-stale (remove the three spent one-shot bundles from /tmp), "
-            "install-v50-chain / enable-boot-hook / disable-boot-hook "
-            "(PERSISTENT eMMC write, see DEPLOY_FOR_AGENT.md), "
+            "install-v50-chain / enable-boot-hook / disable-boot-hook / "
+            "remove-v50-chain (PERSISTENT eMMC write, see DEPLOY_FOR_AGENT.md), "
             "install-beep-list / remove-beep-list (experimental custom beep list), "
             "install-sound-custom (custom shutter sound, RAM only)"
         ),
