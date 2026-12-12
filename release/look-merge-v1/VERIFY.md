@@ -1,75 +1,68 @@
-# 滤镜合并产物校验报告 look-merge-v1
+# 滤镜合并 v2 产物校验报告
 
-生成时间: 2026-12-13 02:06:22
+生成时间：2026-12-13（本会话）。本报告覆盖 `release/look-merge-v1/` 下的两个产物。
 
-## 1. 合并滤镜包 a7c-look-merged-18.bin
+## 1. 产物清单
 
-- 底包: a7c-look-v3/packages/tuned/r6-final.bin (我们多轮调优的 18 档胶片向)
-- FL2/FL3 数据来源: 上游 a7c_extra_11.bin 的 sony-fl2w / sony-fl3w (FL2_Warm / FL3_Warm)
-- 显示名: FL2 / FL3 保持我们原名, 不采用上游 FL2_Warm / FL3_Warm 名字
-- 其余 16 条: 逐字节取自 r6-final, 未做任何改动
+| 文件 | 字节 | sha256 | 说明 |
+| --- | --- | --- | --- |
+| `a7c-look-merged-18.bin` | 38832 | `71ed09657eb41d52b07da26e50920c31a8880332023259c3c3e69454220cc948` | ZVLOOK01 v1 / 18 槽；底包 = `r6-final`（胶片向 18 条），slot1/slot2 换为上游 `sony-fl2w/sony-fl3w`（FL2_Warm / FL3_Warm），显示名写回 `FL2` / `FL3` |
+| `LookPicker.mod` | 63044 | `ca1c45b86de016337a7625d135fbce60ab63c0c7af143ba49e8475a796d9ea66` | v2：**内置 18 档整体替换为我们的 18 档**（配方 + 名字 + 顺序），从上游原件重建 |
 
-- 大小: 38832 B
-- sha256: 71ed09657eb41d52b07da26e50920c31a8880332023259c3c3e69454220cc948
-- ZVLOOK01 ver=1 count=18 rec_size=2156
-- 文件 CRC32: 5c6715ff  (OK)
-- 18 条 record CRC32 逐条复算: PASS
+上游原件参照：`sony-a7c-open-plugin/release/v0.3-sd-boot/sd_card_files/mods/LookPicker.mod`，63044 B，sha256 `632d42c519ba745e2730820804dafed18484539eed554f9cce405d410b3256ff`。
+上一版（v1，仅改内置名字表）sha256 `6f1ab380885d3adcde569812df5efad3cce1de0ca1242c4f523c3aef15b4f9e3`，已被 v2 取代。
 
-| # | id | 显示名 | rev | 数据来源 |
-|---|---|---|---|---|
-| 01 | zv1m2-fl | FL | 2 | r6-final 原样 |
-| 02 | sony-fl2w | FL2 | 1 | 上游 FL2_Warm |
-| 03 | sony-fl3w | FL3 | 1 | 上游 FL3_Warm |
-| 04 | zv1m2-in | IN | 3 | r6-final 原样 |
-| 05 | zv1m2-pt | PT | 3 | r6-final 原样 |
-| 06 | fuji-provia | Provia | 23 | r6-final 原样 |
-| 07 | fuji-cc | Classic Chrome | 22 | r6-final 原样 |
-| 08 | fuji-nc | Classic Neg. | 22 | r6-final 原样 |
-| 09 | fuji-reala | Reala Ace | 22 | r6-final 原样 |
-| 10 | fuji-nn | Nostalgic Neg. | 22 | r6-final 原样 |
-| 11 | fuji-acros | Acros | 1 | r6-final 原样 |
-| 12 | ricoh-gr-pos | GR Positive Film | 3 | r6-final 原样 |
-| 13 | ricoh-gr-neg | GR Negative Film | 3 | r6-final 原样 |
-| 14 | leica-m9-standard | Leica M9 Standard | 2 | r6-final 原样 |
-| 15 | kodak-portra-400 | Kodak Portra 400 | 2 | r6-final 原样 |
-| 16 | kodak-gold-200 | Kodak Gold 200 | 2 | r6-final 原样 |
-| 17 | kodak-2383 | Kodak 2383 | 2 | r6-final 原样 |
-| 18 | cinestill-800t | CineStill 800T | 2 | r6-final 原样 |
+## 2. 合并包 `a7c-look-merged-18.bin`
 
-## 2. 改名后的 LookPicker.mod
+- 头：`ZVLOOK01` + ver=1 + count=18 + rec_size=2156；文件尾 CRC32 重算 PASS。
+- 18 条记录的 record CRC32 逐条重算 PASS；比对底包 `r6-final`：**16 条逐字节 IDENTICAL，仅 slot1/slot2 为 CHANGED**（换成 Warm 版）。
+- 槽位顺序 = `r6-final` 原顺序：`FL / FL2 / FL3 / IN / PT / Provia / Classic Chrome / Classic Neg. / Reala Ace / Nostalgic Neg. / Acros / GR Positive Film / GR Negative Film / Leica M9 Standard / Kodak Portra 400 / Kodak Gold 200 / Kodak 2383 / CineStill 800T`。
 
-- 大小: 63044 B (与上游一致)
-- 上游 sha256: 632d42c519ba745e2730820804dafed18484539eed554f9cce405d410b3256ff
-- 本地 sha256: 6f1ab380885d3adcde569812df5efad3cce1de0ca1242c4f523c3aef15b4f9e3
-- SMOD v2 头: magic/ver/flags 正常, code_size=62720
-- 代码段 FNV-1a 重算结果 == 头内字段: PASS (与 pack_smod.py 同一算法, 且能精确复现上游 0xccd011b4)
-- 与上游逐字节差异: 190 字节, 全部落在 18 个名称槽 (0x6100 + i*24) 与 FNV 字段 (0x30..0x33)
-- RLC1 重定位尾部: 未改动 (PASS)
+## 3. `LookPicker.mod` v2
 
-| 槽 | 上游显示名 | 改后显示名 |
-|---|---|---|
-| 01 | Sony ST | Sony ST |
-| 02 | Sony PT | PT |
-| 03 | Sony NT | Sony NT |
-| 04 | Sony FL | FL |
-| 05 | Sony FL2 | FL2 |
-| 06 | Sony FL3 | FL3 |
-| 07 | Sony IN | IN |
-| 08 | Sony SH | Sony SH |
-| 09 | 经典正片 CC | Classic Chrome |
-| 10 | 经典负片 NC | Classic Neg. |
-| 11 | 怀旧负片 NN | Nostalgic Neg. |
-| 12 | 柔和 Astia | Astia |
-| 13 | 鲜艳 Velvia | Velvia |
-| 14 | 高反差人像 Hi | PRO Neg. Hi |
-| 15 | 标准人像 Std | PRO Neg. Std |
-| 16 | 标准 Provia | Provia |
-| 17 | 理光正片 | GR Positive Film |
-| 18 | 理光负片 | GR Negative Film |
+### 3.1 为什么要改 mod
 
-## 3. 重要边界说明
+mod 里有两套互不相同的滤镜清单：
 
-- 改名只动 18 条显示名的字符串. 已逐字节确认: 上游 LookPicker.mod 内不含任何 ZVLOOK01 配方数据 (全文搜不到 zv1m2- / fuji- / ricoh- 等 id 串, 也搜不到上游 default-18 的 matrix+coef 连续字节), 18 档配方来自机身固件内置表. 因此本次改名不改变任何画面配方.
-- 配方层面的 FL2/FL3 替换由第 1 节的 bin 包在 Look Picker 的导入页生效.
-- 机内导入页第一项 00 内置 18款默认包 是固件内置的, 无法替换; 我们的包以 SD 滤镜包身份加载.
+1. **内置 18 档**：配方烘在 mod 里（`0x656C` 起 18 条 2048 B 记录），名字在 `0x6100` 起 18 个 24 B 槽（上游名：`Sony ST/PT/NT/FL/FL2/FL3/IN/SH` + 类型子 8 + 理光 2）。
+2. **`/ZVC/*.bin` 包**：名字取自包内记录 `name`。
 
+v1 只改了第 1 套的名字表，按「同名身份」与我们包对齐，结果产生 11 个重名且全部错位；且内置 `FL2/FL3` 是日光版、我们包里的是 Warm 版，同名但配方不同。
+
+### 3.2 内置记录布局
+
+```
+0x656C + i*2048,  i = 0..17
+  +0   u32 slot_index
+  +4   u32 1
+  +8   9 x i16  matrix
+  +28  8 x i16  coef
+  +44  96 x u32 gamma96
+  +428 405 x u32 grid405
+```
+
+我们 ZVLOOK01 记录的 `rec[112:2152]` 正好 2040 B，整段写入内置记录 `[8:2048]`。
+
+### 3.3 复验结果
+
+| 检查 | 结果 |
+| --- | --- |
+| 原始布局自检（slot 头 / gamma 单调 / matrix 量级） | 18/18 PASS |
+| 内置记录 `[8:2048]` ≡ 包记录 `[112:2152]` | 18/18 字节级 PASS |
+| 18 条显示名 = 包内 `name` | 18/18 PASS |
+| `[slot][1]` 头未动 | PASS |
+| SMOD FNV（覆盖代码段 `[108, 62828)`）重算与头部字段一致 | PASS（`e25e8660`） |
+| 与上游原件逐字节差分 | 22277 B，集中在名字表 + 18 条记录 + FNV 字段，**非法差分 0 B** |
+| 文件长度 / SMOD 头其他字段 | 与上游一致 |
+
+## 4. 写卡与上机
+
+卡目前在机身里，需转回读卡器后写 `F:/mods/LookPicker.mod`（v2），并从卡上读回重做 FNV + 18 条记录 + 18 条名字复验。
+卡上 `LookPicker.mod.upstream.bak` 保留上游原件，可一键回滚。
+上机验收：拔电池静置 30 s 冷启动 → 开机等 10–20 s → 按 `MENU` → `Mods` 页 → 核对内置 18 档的名字与顺序。
+
+## 5. 残留风险
+
+1. 内置记录之前 104 B 的上游 18 项 `u32` 表（`0x02066025/26/27`）疑为每档调参初值，本轮未改。
+2. 记录头部第二个 `u32` 恒为 1，含义未完全定死，本轮未改。
+3. `/ZVC/` 上的合并包与内置 18 档内容重复（同为我们的配方），作备用保留。
