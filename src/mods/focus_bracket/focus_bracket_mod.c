@@ -126,7 +126,7 @@ int fb_life(int on)
         FB->sub[FB_SUB_SHOTS] = (uint8_t)FB_DEF_SHOTS;
         FB->sub[FB_SUB_STEP] = (uint8_t)FB_DEF_STEP;
         FB->sub[FB_SUB_DELAY] = (uint8_t)FB_DEF_DELAY;
-        FB->sub[FB_SUB_ACTION] = 0u;
+        FB->sub[FB_SUB_ACTION] = 0u;   /* the trigger starts on 待机 */
         FB->last_action = 0u;
         fb_status("就绪");
         return 0;

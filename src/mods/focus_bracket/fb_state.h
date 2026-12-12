@@ -24,10 +24,10 @@
  * 6 per page, so four rows keep the whole panel on ONE page - no paging and
  * no chance of the labels drifting away from the visible window. */
 #define FB_SUB_COUNT 4u
-#define FB_SUB_ACTION 0u   /* 待机 / 开始  - the trigger                */
-#define FB_SUB_SHOTS  1u   /* 5 / 8 / 10 / 15 / 20 / 30                 */
-#define FB_SUB_STEP   2u   /* 1 / 2 / 3 / 5 / 6  (focus step magnitude)  */
-#define FB_SUB_DELAY  3u   /* 1.5 / 2 / 3 / 5 / 8 seconds               */
+#define FB_SUB_SHOTS  0u   /* 5 / 8 / 10 / 15 / 20 / 30                 */
+#define FB_SUB_STEP   1u   /* 1 / 2 / 3 / 5 / 6  (focus step magnitude)  */
+#define FB_SUB_DELAY  2u   /* 1.5 / 2 / 3 / 5 / 8 seconds               */
+#define FB_SUB_ACTION 3u   /* 待机 / 开始  - the trigger, LAST row       */
 
 /* Offset of FB->sub inside the bss area. magic (4) + status (72) = 76. */
 #define FB_SUB_OFF 76u
