@@ -41,3 +41,6 @@ Thumbs.db
 # Files pulled off the camera by --mode inspect-bootchain (camera binaries,
 # boot scripts, preload configuration) - never commit them.
 release/beta-stage1-ram/bootchain_dumps/
+
+# Generated LUT intermediates (1 MB .cube derivatives + zvelook): regenerable, never committed
+release/hasselblad-pack/build/

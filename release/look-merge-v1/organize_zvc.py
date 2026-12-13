@@ -32,6 +32,7 @@ MANIFEST = [
     ("\u7406\u5149-6\u6b3e.bin", os.path.join(V3, "packages", "upstream", "ricoh-gr3-6.bin"), 6, "upstream/ricoh-gr3-6.bin"),
     ("\u7d22\u5c3c\u7406\u5149\u6269\u5c55-11\u6b3e.bin", os.path.join(UP, "release", "v0.3-sd-boot", "sd_card_files", "ZVC", "a7c_extra_11.bin"), 11, "upstream open-plugin a7c_extra_11.bin"),
     ("\u6211\u4eec\u7684\u6df7\u5408-18\u6b3e.bin", os.path.join(LAB, "release", "look-merge-v1", "a7c-look-merged-18.bin"), 18, "this project: r6 recipes + FL2/FL3 Warm + short names"),
+    ("\u54c8\u82cf-2\u6b3e.bin", os.path.join(LAB, "release", "hasselblad-pack", "hasselblad-2.bin"), 2, "Hasselblad Phocus (Apache-2.0, community recreation)"),
 ]
 
 # old packs that must disappear (their recipes are covered by our mixed 18)
@@ -49,6 +50,10 @@ Sources and licences
   - upstream open-plugin (MIT): a7c_extra_11.bin -> Sony+GR extension
   - harrisonzhenghanyu-web/a7c-look-vicker (MIT): the per-brand packs
   - this project: the mixed 18-slot pack (r6 recipes + FL2/FL3 Warm)
+  - bheesma/V-Log-Alchemy (Apache-2.0): the Hasselblad pack.  It is a community
+    recreation of the recovered Phocus rendering path, not an official
+    Hasselblad product; the derivation is documented in the project repo
+    (release/hasselblad-pack/).
 
 Every pack keeps its original recipes; only the file names and the order here
 were changed.  Remove this file freely - the camera ignores it.
