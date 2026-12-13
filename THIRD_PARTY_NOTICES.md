@@ -43,7 +43,7 @@
 
 | 来源 | 许可证 | 用途与边界 |
 | --- | --- | --- |
-| [`bheesma/V-Log-Alchemy`](https://github.com/bheesma/V-Log-Alchemy) | **Apache-2.0** | 哈苏包（`哈苏-2款.bin`）的 Hasselblad Phocus 渲染路径；阿莱包（`阿莱-2款.bin`）的 ARRI Classic 709。**未 vendor 官方 ARRI 文件** |
+| [`bheesma/V-Log-Alchemy`](https://github.com/bheesma/V-Log-Alchemy) | **Apache-2.0** | 哈苏包（`哈苏-5款.bin`）的 Hasselblad Phocus 渲染路径；阿莱包（`阿莱-2款.bin`）的 ARRI Classic 709。**未 vendor 官方 ARRI 文件** |
 | [`Dathinel/rodaje-camaras`](https://github.com/Dathinel/rodaje-camaras) | **CC0-1.0** | ARRI LogC3 EI 800 / AWG3 → Rec.709 渲染，**仅用各厂商公开公式现算**，不含任何第三方 LUT |
 | GlassMeter by [Glass Works](https://glass-works.ai/) | **CC BY 4.0** | 柯达包中 13 款与 CineStill 800T 的风格依据。Required credit：`Film looks by Glass Works, used under CC BY 4.0` |
 | [Luttie Kodak 2383 Print](https://luttie.app/luts/kodak-2383) | 社区公开参考 | 柯达包中 Kodak 2383 的拟合参照 |
@@ -57,7 +57,7 @@
 - 星星推荐 8 款用户预设 —— 授权不明
 - 其他社区 `.cube` 原文 —— 授权不明
 
-因此**卡片上是 10 包 / 98 款，公开仓随附 9 包 / 87 款**，缺失的两包不补发。
+**⚠️ 未再分发的第三方素材**（仅本机留存用于写卡，**不进公共仓**）：ARRI 官方 LogC3/LogC4 LUT Package 与 Look Library（只有下载、无再分发授权）、其他社区 `.cube` 原文（授权不明）。公开仓随附的 10 包 / 98 款与卡片完全一致，逐包出处见 `release/v5.0-payload/ZVC/CREDITS.txt`。
 
 ---
 

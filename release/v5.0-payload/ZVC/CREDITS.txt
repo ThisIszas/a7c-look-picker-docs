@@ -12,10 +12,11 @@ Packs shipped with this release
   理光-6款.bin             6 looks   brand pack (Ricoh)
   索尼理光扩展-11款.bin   11 looks   upstream open-plugin extension pack
   我们的混合-18款.bin     18 looks   this project: retuned film-look recipes
+  哈苏-5款.bin             5 looks   Hasselblad Phocus rendering path (community recreation)
   阿莱-2款.bin             2 looks   ARRI Classic 709 + LogC3 (community recreation)
-  哈苏-2款.bin             2 looks   Hasselblad Phocus rendering path (community recreation)
+  星星推荐-8款.bin         8 looks   this project: owner's own film-look presets
 
-Total: 9 packs / 87 looks.
+Total: 10 packs / 98 looks.
 
 Licences and provenance
   * Brand packs (Sony / Fujifilm / Leica / Kodak / Ricoh): derived from the
@@ -41,16 +42,23 @@ Licences and provenance
   * 阿莱-2款.bin: the ARRI Classic 709 look follows the rendering path of
     bheesma/V-Log-Alchemy (Apache-2.0); the ARRI LogC3 EI 800 / AWG3 to
     Rec.709 rendering is computed from the published ARRI formulas
-    (Dathinel/rodaje-cameras, CC0-1.0). Community recreation, not affiliated
+    (Dathinel/rodaje-camaras, CC0-1.0). Community recreation, not affiliated
     with ARRI. No official ARRI LUT is redistributed.
-  * 哈苏-2款.bin: follows the Hasselblad Phocus rendering path of
+  * 哈苏-5款.bin: follows the Hasselblad Phocus rendering path of
     bheesma/V-Log-Alchemy (Apache-2.0). Community recreation of a recovered
-    rendering path, not an official Hasselblad product.
+    rendering path, not an official Hasselblad product. The three blue-tone
+    entries (哈苏-蓝调01/02/03) are the owner's own Lightroom Export presets.
+  * 星星推荐-8款.bin: the owner's own Lightroom look presets, packed by
+    release/star-pack/build_star_pack.py. PolyForm Noncommercial License 1.0.0.
+    - 富士CC1 / 富士CC2 / 富士NC1 / 富士NC2 / 富士NC3 / 青橙 derive from the
+      owner's own Lightroom looks.
+    - 阿泰勒709 follows the rendering path of bheesma/V-Log-Alchemy
+      (Apache-2.0).
+    - 柯达蓝白 is the owner's own Kodak 5219 style look.
 
 Not redistributed in this release (kept on the owner card only)
-  * the three Hasselblad blue-tone Lightroom Export LUT presets, and
-  * the 8-look star-recommend pack (owner-supplied presets),
-because their redistribution rights are not established.
-The reference card therefore carries 10 packs / 98 looks.
+  * the official ARRI LogC3/LogC4 LUT Package and Look Library, which have
+    download-only terms and no redistribution rights,
+  * other community .cube files whose redistribution rights are unclear.
 
 You may delete this file - the camera ignores it.
