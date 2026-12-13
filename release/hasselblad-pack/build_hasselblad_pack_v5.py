@@ -1,16 +1,15 @@
 # -*- coding: utf-8 -*-
-# Build the two Hasselblad family packs.
+# Build the Hasselblad pack (v5): 5 looks.
 #
-#   hasselblad-17.bin : the Phocus path (standard / nature) + the Lan Diao
-#                        blue-tone presets 01-15
-#   lantiao-15.bin     : the Lan Diao blue-tone presets 16-30
+#   hb-standard / hb-nature : the Phocus rendering path (see build_hasselblad_pack_v3.py)
+#   hb-lantiao-01/02/03      : the 'Hasselblad blue' film presets exported from
+#                             Lightroom by the Export LUT plugin (32^3, AdobeRGB1998).
+#                             They are display-domain creative LUTs, so they are
+#                             used as they are; the only added step is the
+#                             AdobeRGB -> sRGB round trip.
 #
-# Two packs keep the whole Hasselblad family (32 looks) inside the camera
-# limit of 12 packs per card, with one slot left over for future work.
-#
-# Source: D:/调色预设/哈苏蓝 (30 Lightroom Export LUT presets, AdobeRGB1998
-# working space).  The AdobeRGB -> sRGB round trip is the same one already
-# used by build_hasselblad_pack_v4.py for presets 01-03.
+# Source of the presets: D:/调色预设/哈苏蓝/ (the owner's own folder), so this
+# script needs no copy of the third-party .cube inside the repository.
 import importlib.util
 import os
 import re
@@ -22,6 +21,7 @@ WORK = HB + '/build'
 TOOL = REPO + '/tools/a7c_pack_lut_bundle.py'
 PY = REPO + '/.venv/Scripts/python.exe'
 SRC = 'D:/\u8c03\u8272\u9884\u8bbe/\u54c8\u82cf\u84dd'
+KEEP = [1, 2, 3]
 CUBE_SIZE = 33
 
 
@@ -70,7 +70,7 @@ def write_cube(path, title, size, tf):
         f.write('# INPUT_COLORSPACE sRGB display (gamma encoded)' + chr(10))
         f.write('# OUTPUT_COLORSPACE sRGB display' + chr(10))
         f.write('# Derived from a Lightroom Export LUT preset (AdobeRGB1998),' + chr(10))
-        f.write('# converted to the sRGB display domain - see build_hasselblad_family.py' + chr(10))
+        f.write('# converted to the sRGB display domain - see build_hasselblad_pack_v5.py' + chr(10))
         f.write('LUT_3D_SIZE ' + str(size) + chr(10) + chr(10))
         den = size - 1
         for b in range(size):
@@ -100,46 +100,31 @@ def emit(ident, name, tf):
 
 def main():
     os.makedirs(WORK, exist_ok=True)
-    files = []
+    picks = {}
     for f in sorted(os.listdir(SRC)):
         if not f.lower().endswith('.cube'):
             continue
         m = re.search(r'-(\d+)(?: @[^@]*)?\.cube$', f)
         if not m:
-            print('skip (no index):', f)
             continue
-        files.append((int(m.group(1)), f))
-    files.sort()
-    print('source', SRC, '| presets:', len(files))
-    first, second = [], []
-    for idx, f in files:
-        (first if idx <= 15 else second).append((idx, f))
-
+        idx = int(m.group(1))
+        if idx in KEEP:
+            picks[idx] = f
+    print('presets to use:', sorted(picks))
     inputs = []
     for ident, name, nature, kchroma in PHOCUS_SLOTS:
         tf, expo = v3.make_creative(nature, kchroma)
         print('=== %s (%s) exposure %.4f' % (ident, name, expo))
         inputs.append(emit(ident, name, tf))
-    for idx, f in first:
+    for idx in KEEP:
         ident = 'hb-lantiao-%02d' % idx
         name = '\u54c8\u82cf-\u84dd\u8c03%02d' % idx
-        inputs.append(emit(ident, name, make_lantiao(SRC + '/' + f)))
+        inputs.append(emit(ident, name, make_lantiao(SRC + '/' + picks[idx])))
         print('   ', ident, name)
-    out1 = os.path.join(HB, 'hasselblad-17.bin')
-    run([PY, '-B', TOOL, 'pack', '-o', out1] + inputs)
-    print(run([PY, '-B', TOOL, 'inspect', out1]))
-    print('bin:', out1, os.path.getsize(out1), 'bytes,', len(inputs), 'slots')
-
-    inputs2 = []
-    for idx, f in second:
-        ident = 'hb-lantiao-%02d' % idx
-        name = '\u54c8\u82cf-\u84dd\u8c03%02d' % idx
-        inputs2.append(emit(ident, name, make_lantiao(SRC + '/' + f)))
-        print('   ', ident, name)
-    out2 = os.path.join(HB, 'lantiao-15.bin')
-    run([PY, '-B', TOOL, 'pack', '-o', out2] + inputs2)
-    print(run([PY, '-B', TOOL, 'inspect', out2]))
-    print('bin:', out2, os.path.getsize(out2), 'bytes,', len(inputs2), 'slots')
+    out = os.path.join(HB, 'hasselblad-5.bin')
+    run([PY, '-B', TOOL, 'pack', '-o', out] + inputs)
+    print(run([PY, '-B', TOOL, 'inspect', out]))
+    print('bin:', out, os.path.getsize(out), 'bytes,', len(inputs), 'slots')
 
 
 if __name__ == '__main__':
