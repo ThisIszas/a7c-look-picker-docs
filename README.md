@@ -1,9 +1,11 @@
 <!-- V5.0-BANNER-START -->
 
-> ## V5.0 · 哈苏蓝调 / 阿莱 / 星星推荐 LUT 包 + 对焦包围浮层
+> ## V5.0.1 · 哈苏蓝调 / 阿莱 / 星星推荐 LUT 包 + 对焦包围浮层
+>
+> ⚠️ **v5.0 标签的包 `verify-local` 会直接中止（部署器 pin 表与载荷不同步），请使用 [v5.0.1](https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0.1)。**
 >
 > 本分支为上游 [waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin) 的 **V5.0 增强版**，在 v0.5.0 SD-Boot 底座之上增加了实机验证过的差异化功能。
-> 分支地址：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/tree/v5.0>　Release 下载：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0>
+> 分支地址：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/tree/v5.0>　Release 下载：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0.1>（**请用 v5.0.1**）
 >
 > | 项目 | 说明 |
 > | --- | --- |

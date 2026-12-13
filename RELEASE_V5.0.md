@@ -7,6 +7,51 @@
 
 ---
 
+---
+
+## 〇、V5.0.1 修复（请务必使用 v5.0.1）
+
+> **`v5.0` 标签的包在 `verify-local` 阶段就会中止，根本装不上。请改用 [`v5.0.1`](https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0.1)。**
+
+### 症状
+
+下载 `v5.0` 的 `a7c-open-plugin-v5.0-ram.zip` 后执行 `python deploy_a7c_beta.py --mode verify-local`，直接抛异常：
+
+```
+RuntimeError: Size mismatch for payloads/02_mods/ScreenCal.mod: got 14056, expected 2308
+RuntimeError: Size mismatch for payloads/02_mods/LookPicker.mod: got 63044, expected 64288
+```
+
+### 根因
+
+部署器 `deploy_a7c_beta.py` 的 `PayloadSpec` 表钉住了每个载荷的**字节数与 SHA-256**（钉住是故意的：载荷被换掉时要当场发现，而不是悄悄发出去）。但这张表是按**旧构建**同步的，和后来替换进 `payloads/02_mods/` 的新件对不上：
+
+| 文件 | 表里钉的（旧构建） | 包里实际的（当前构建） |
+| --- | --- | --- |
+| `ScreenCal.mod` | 2,308 B / `04d5867a…` | 14,056 B / `72f8e76f…` |
+| `LookPicker.mod` | 64,288 B / `bb96710d…` | 63,044 B / `98f4b473…` |
+
+而 CI 只校验 `MANIFEST.sha256`（它记的是真实文件，所以一直是对的），**没有任何一步把 pin 表和磁盘文件比对**，于是这个坏包一路发到了 Release。
+
+### v5.0.1 改了什么
+
+1. **pin 表按磁盘文件重新同步**（`tools/a7c_sync_payload_hashes.py --apply`），`--mode verify-local` 现在 PASS。
+2. **开机链重建**：`a7c-v50.tar` / `a7c-v50-start.sh` / `autoexec.v50.sh` 全部按当前载荷重建（此前 tar 里还是旧件），持久形态装到的也是当前版本。
+3. **补齐 RAM 路径缺失的两个模块**：`AspectCrop.mod`（构图裁切）与 `ShutterSound.mod`（快门音效）此前只躺在 `payloads/02_mods/` 和 MANIFEST 里，**从未进部署清单**，纯 RAM 形态下这两项不会出现在机身上。现在两条都进清单，RAM 形态与 SD 卡形态都是完整的 6 个模块。
+4. **同步脚本自身修好**：
+   - 它重写 MANIFEST 时**先算哈希、后写文件**，所以 MANIFEST 里 `deploy_a7c_beta.py` 自己的哈希永远是旧的；
+   - 它的白名单判断用「全文出现过该 sha」，会被 `FLASH_AUTOEXEC_V50_SHA256` 常量行骗过，导致**新开机条目进不了 `FLASH_AUTOEXEC_KNOWN_SHA256`**（持久形态会拒绝覆盖）；
+   - 它原本会把 MANIFEST 从 79 条砍到 14 条，现在改成保留原有路径集合、只重算哈希。
+5. **新增门禁**：`tests/test_payload_pins.py` 断言「pin 表 ↔ 载荷文件 ↔ tar ↔ loader ↔ 白名单 ↔ MANIFEST」六方一致，并已接进 Release CI；再出现同类不同步会直接让 CI 失败。
+
+### 对使用者的影响
+
+- **纯 RAM 形态**：现在会装上全部 6 个模块（此前只有 4 个，构图裁切与快门音效缺失）。
+- **持久形态**：`install-v50-chain` 需要重新执行一次（开机条目变了）。
+- 已经在用的老用户不必重装：SD 卡上的 `/ZVC/` 滤镜包保持原样即可。
+
+---
+
 ## 一、固件版本要求（先看这条）
 
 本插件**只支持原厂固件 2.00**，版本不匹配时部署器内置的两道版本锁会 **fail-closed 自动中止**，禁止强行修改或跳过。
@@ -259,5 +304,5 @@ python a7c_pack_lut_bundle.py inspect pack.bin
 
 > 基于上游项目：[sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)（非商业开源）
 > V5.0 分支地址：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/tree/v5.0>
-> Release 下载：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0>
+> Release 下载：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0.1>
 > 许可证：PolyForm Noncommercial 1.0.0（严禁商业用途，保留原作者署名）

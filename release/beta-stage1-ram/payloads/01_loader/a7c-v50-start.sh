@@ -14,7 +14,7 @@ SRC=/tmp/a7c-v50.tar
 STAGE=$RAM/a7c-v50-stage
 COPY=$RAM/a7c-v50.copy
 LOCK=$RAM/a7c-v50.lock
-TAR_SHA=102c7f02197ad505203969c263242f665d3113ab4767321955345e1f823aeb0a
+TAR_SHA=15cdcdd8088e3b4b72f74bdd16b00e7160dbf77855e8583698ccf291daa9a905
 
 exec >>"$LOG" 2>&1
 echo "A7C_V50_BEGIN uptime=$("$BB" cat /proc/uptime)"
@@ -63,10 +63,12 @@ install_artifact() {
 install_artifact core.bin          "$RAM/mlv2/core.bin"         644 b04154aefd95cf86994b870f52034f5b66786a41b8d743e3dd472765cb830d2f
 install_artifact mlv2.req          "$RAM/mlv2.req"              644 eb695f15331cedb0bb83944df8ce5edb05a8b2aa5d634ef0c4bd4e29778ff83c
 install_artifact mlv2_guard        "$RAM/mlv2_guard"            700 f31dd44b4998af4787d807fc737c4656eec2463ab20742797ddf2be9459ca5b5
-install_artifact LookPicker.mod    "$RAM/mods/LookPicker.mod"   644 bb96710d813bbb34f803ef655c71d74355a8344ead28b48d04f8a60bff259f32
+install_artifact LookPicker.mod    "$RAM/mods/LookPicker.mod"   644 98f4b4738c35ee5670efc8a13a83bb19b6dbbbaa4444913f24b1c48087ed14de
 install_artifact MenuTouchFull.mod "$RAM/mods/MenuTouchFull.mod" 644 2737a87ff12e72cd8436384da0f1ed60081822b7fde71b9834fdf29b93c65e2e
-install_artifact FocusBracket.mod  "$RAM/mods/FocusBracket.mod"  644 9a72a6ad32c67aca6a8d0b0bbf3315bfa7865b052b5ab3b1fe7384049b7edaea
-install_artifact ScreenCal.mod    "$RAM/mods/ScreenCal.mod"    644 04d5867af5669dd01d26e36b59a6f0c87fe3bb498ac8525132ff6990fd4f1156
+install_artifact AspectCrop.mod      "$RAM/mods/AspectCrop.mod"      644 a03b643dd2c9d3bfaf3ad611d2a969665fa7523f4fe9a0d15aa6097b9cb1c8e7
+install_artifact ShutterSound.mod   "$RAM/mods/ShutterSound.mod"   644 80c356b1768e7ac004567eda609c6c894ac6f89983bdcedfd7159101bd02be6d
+install_artifact FocusBracket.mod  "$RAM/mods/FocusBracket.mod"  644 85bd300114b9d590b24540a4466fb4dcee16eea333b877a19396987958f18740
+install_artifact ScreenCal.mod    "$RAM/mods/ScreenCal.mod"    644 72f8e76f7c2dd22dd0010fc0dacf57a9e75255971ee1d2bad5a7629201fc4258
 install_artifact zvc_fl4.ko        "$RAM/zvc_fl4.ko"            644 cc8bc5de7c0db6a613d11c8b2556f6ad621f3a865814607bc5153db853649963
 install_artifact zvc_ctl           "$RAM/zvc_ctl"               700 244c48ef266fbd0e588a4184ed90453398aa13f56e625a4577a0c79642e79c8b
 

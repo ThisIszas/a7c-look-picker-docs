@@ -29,6 +29,11 @@ jobs:
           (cd release/beta-stage1-ram && sha256sum -c MANIFEST.sha256)
           (cd release/v0.3-sd-boot && sha256sum -c MANIFEST.sha256)
           (cd release/v5.0-payload && sha256sum -c MANIFEST.sha256)
+          # The deploy tool pins the size and the SHA-256 of every payload it
+          # may write. A release shipped with stale pins once, and
+          # verify-local refused to run at all, so the pins are checked
+          # against the files here.
+          python3 -m unittest discover -s tests -p 'test_payload_pins.py' -v
           echo 'cb01b0365fe550f776161b5c57c140f173916a4b2cb8d975db6436a92ca48931  experimental/soft_skin_menu_fw200/SoftSkinMenu.mod' | sha256sum -c -
           cmp -s DEPLOY_FOR_AGENT.md release/beta-stage1-ram/DEPLOY_FOR_AGENT.md
           cmp -s docs/MANUAL_INSTALL.md release/v0.3-sd-boot/MANUAL_INSTALL.md
