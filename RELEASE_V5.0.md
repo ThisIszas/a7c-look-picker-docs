@@ -225,22 +225,24 @@ python a7c_pack_lut_bundle.py inspect pack.bin
 
 ## 六、第三方组件与致谢
 
-完整清单见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。主要组件：
+完整清单见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与 [`docs/UPSTREAM_LICENSES.md`](docs/UPSTREAM_LICENSES.md)。主要来源：
 
 | 来源 | 用途 | 许可证 |
 | --- | --- | --- |
-| [`waisiwei17/sony-a7c-open-plugin`](https://github.com/waisiwei17/sony-a7c-open-plugin) | 上游底座 | PolyForm NC 1.0.0 |
-| [`ivica00/bionz-x-research`](https://github.com/ivica00/bionz-x-research) | SMOD v2 架构参考 | MIT |
-| [`harrisonzhenghanyu-web/a7c-look-picker`](https://github.com/harrisonzhenghanyu-web/a7c-look-picker) | 分品牌 LUT 包、`zvc_fl4.ko` | PolyForm NC 1.0.0 / MIT |
-| [`nolan2628/ZVE10-Plugin`](https://github.com/nolan2628/ZVE10-Plugin) | softfp ABI 规范参考 | GPL-3.0（仅参考，未混编） |
-| [`bheesma/V-Log-Alchemy`](https://github.com/bheesma/V-Log-Alchemy) | Hasselblad Phocus 渲染路径、ARRI Classic 709 | Apache-2.0 |
-| [`Dathinel/rodaje-camaras`](https://github.com/Dathinel/rodaje-camaras) | ARRI LogC3/AWG3 公式 | CC0-1.0 |
-| [`ma1co/Sony-PMCA-RE`](https://github.com/ma1co/Sony-PMCA-RE) | USB 传输底层 | MIT |
+| [`waisiwei17/sony-a7c-open-plugin`](https://github.com/waisiwei17/sony-a7c-open-plugin) | **V5.0 直接底座**（v0.5.0 快照 `f67871d`，已合并 13 个提交） | PolyForm NC 1.0.0 |
+| [`ivica00/bionz-x-research`](https://github.com/ivica00/bionz-x-research) | SMOD v2 架构参考、「MODS」页签图标 | MIT |
+| [`dino2048/ZV-E10-Custom-LUT`](https://github.com/dino2048/ZV-E10-Custom-LUT) | 分品牌 LUT 包数据来源、`zvc_fl4` 协议思路 | GPL-3.0（仅早期 MIT 分支移植件） |
 | [`dino2048/zv-e10-toolkit`](https://github.com/dino2048/zv-e10-toolkit) | Windows USB 长度分帧修复 | MIT |
+| [`ma1co/Sony-PMCA-RE`](https://github.com/ma1co/Sony-PMCA-RE) | USB 传输底层 | MIT |
+| [`nolan2628/ZVE10-Plugin`](https://github.com/nolan2628/ZVE10-Plugin) | softfp ABI 规范参考 | GPL-3.0（仅参考，未混编） |
+| `a7c-focus-bracket`（群内分享件） | α7C FW 2.00 真机验证的机内对焦包围 | MIT |
+| [`bheesma/V-Log-Alchemy`](https://github.com/bheesma/V-Log-Alchemy) | Hasselblad Phocus 渲染路径、ARRI Classic 709 | Apache-2.0 |
+| [`Dathinel/rodaje-camaras`](https://github.com/Dathinel/rodaje-cameras) | ARRI LogC3/AWG3 公式 | CC0-1.0 |
+| GlassMeter by [Glass Works](https://glass-works.ai/) | 柯达包风格依据 | CC BY 4.0 |
 
-**⚠️ 未 vendor 的第三方素材**：ARRI 官方 LUT（无再分发授权）、用户自有的 Lightroom Export LUT 预设（授权不明）、其他社区 `.cube` 原文 —— 这些只在本机留存用于写卡，**不进公共仓**。
+> **本仓前身**：`harrisonzhenghanyu-web/a7c-look-picker`（快照 `343c6199`）是本仓的前身阶段成果（`zvc_fl4.ko`、`FD_APPLY (0x7E5D)` 协议、`ux::wgtsys` 触控浮层路径），已并入 V5.0；其中 `zvc_fl4.ko` 按原 `NOTICE` 以 **MIT** 分发。
 
----
+**⚠️ 未 vendor 的第三方素材**：ARRI 官方 LUT（无再分发授权）、用户自有的 Lightroom Export LUT 预设（授权不明）、其他社区 `.cube` 原文 —— 这些只在本机留存用于写卡，**不进公共仓**。因此卡片上 10 包 / 98 款，公开仓随附 9 包 / 87 款，缺失的两包不补发。
 
 ## 七、文档索引
 

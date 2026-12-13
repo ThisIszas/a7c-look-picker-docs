@@ -129,18 +129,27 @@
 
 ## 🙏 致谢（Acknowledgements）
 
-本项目站在诸多优秀开源相机研究项目的肩膀上，谨向以下 **全部 7 个上游参考仓库** 及其贡献者致以诚挚谢意（完整 Commit 与原始许可文本见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与 [`docs/UPSTREAM_LICENSES.md`](docs/UPSTREAM_LICENSES.md)）：
+本项目站在诸多优秀开源相机研究项目的肩膀上，谨向以下来源及其贡献者致以诚挚谢意（完整快照 Commit 与原始许可文本见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与 [`docs/UPSTREAM_LICENSES.md`](docs/UPSTREAM_LICENSES.md)）：
 
-- **[ivica00/bionz-x-research](https://github.com/ivica00/bionz-x-research)**（MIT / 宿主机 `qemu-a7c` GPL-2.0）— SMOD v2 / `mlv2` 模块化加载架构、`MenuTouchFull` 与引导壳思路及 `qemu-a7c` 仿真沙盒
-- **[harrisonzhenghanyu-web/a7c-look-picker](https://github.com/harrisonzhenghanyu-web/a7c-look-picker)**（PolyForm NC 1.0.0；`vendor/zvc_fl4.ko` 为 MIT）— α7C FW 2.00 实机验证的 `zvc_fl4.ko` 与实时 LUT 浮层思路
-- **[dino2048/ZV-E10-Custom-LUT](https://github.com/dino2048/ZV-E10-Custom-LUT)**（GPL-3.0；早期 MIT 分支衍生出 `zvc_fl4.ko`）— `zvc_fl4` 实时色彩管线协议、实时微调、`/ZVC/` 热导入与 WBI 工程文档思路
-- **[dino2048/zv-e10-toolkit](https://github.com/dino2048/zv-e10-toolkit)**（MIT）— Windows Sony USB Service Mode 长度分帧修复（`zve10_senser.py`）与单线程安全会话规范
-- **[ma1co/Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE)**（MIT）— Sony USB Service Mode 与 `FileControl` 底层通信协议
-- **[nolan2628/ZVE10-Plugin](https://github.com/nolan2628/ZVE10-Plugin)**（GPL-3.0）— Cortex-A5 `softfp` / `GLIBC` ABI 校验门禁设计参考
-- **[PCIEARIA/A6400-Extra-Menu](https://github.com/PCIEARIA/A6400-Extra-Menu)**（PolyForm NC 1.0.0，`Required Notice: Copyright 2026 A6400 Extra-Menu contributors.`）— BIONZ X 原生菜单与纯 RAM 注入早期经验参考
+**底座与代码上游**
 
----
+- **[`waisiwei17/sony-a7c-open-plugin`](https://github.com/waisiwei17/sony-a7c-open-plugin)**（PolyForm NC 1.0.0，v0.5.0 快照 `f67871d`）— **本项目 V5.0 的直接底座**：SD-Boot 引导链、部署工具族、`mlv2` 加载框架与全套工程文档；V5.0 合并其 v0.2.2-beta → v0.5.0 共 13 个提交
+- **[`ivica00/bionz-x-research`](https://github.com/ivica00/bionz-x-research)**（MIT / 宿主机 `qemu-a7c` GPL-2.0）— SMOD v2 / `mlv2` 模块化加载架构、`MenuTouchFull`、「MODS」页签图标与 `qemu-a7c` 仿真沙盒
+- **[`dino2048/ZV-E10-Custom-LUT`](https://github.com/dino2048/ZV-E10-Custom-LUT)**（GPL-3.0；早期 MIT 分支衍生出 `zvc_fl4.ko`）— `zvc_fl4` 实时色彩管线协议、实时微调、`/ZVC/` 热导入与 WBI 工程文档思路，以及分品牌滤镜包数据来源
+- **[`dino2048/zv-e10-toolkit`](https://github.com/dino2048/zv-e10-toolkit)**（MIT）— Windows Sony USB Service Mode 长度分帧修复（`zve10_senser.py`）与单线程安全会话规范
+- **[`ma1co/Sony-PMCA-RE`](https://github.com/ma1co/Sony-PMCA-RE)**（MIT）— Sony USB Service Mode 与 `FileControl` 底层通信协议
+- **[`nolan2628/ZVE10-Plugin`](https://github.com/nolan2628/ZVE10-Plugin)**（GPL-3.0）— Cortex-A5 `softfp` / `GLIBC` ABI 校验门禁设计参考
+- **[`PCIEARIA/A6400-Extra-Menu`](https://github.com/PCIEARIA/A6400-Extra-Menu)**（PolyForm NC 1.0.0，`Required Notice: Copyright 2026 A6400 Extra-Menu contributors.`）— BIONZ X 原生菜单与纯 RAM 注入早期经验参考
+- **`a7c-focus-bracket`**（群内分享件，MIT）— α7C FW 2.00 真机验证的机内对焦包围实现，是 V5.0 的差异化功能之一
 
+**滤镜素材来源**
+
+- **[`bheesma/V-Log-Alchemy`](https://github.com/bheesma/V-Log-Alchemy)**（Apache-2.0）— 哈苏包 Phocus 渲染路径、阿莱包 ARRI Classic 709
+- **[`Dathinel/rodaje-camaras`](https://github.com/Dathinel/rodaje-camaras)**（CC0-1.0）— ARRI LogC3 / AWG3 公开公式现算
+- **GlassMeter by [Glass Works](https://glass-works.ai/)**（CC BY 4.0）— 柯达包风格依据：`Film looks by Glass Works, used under CC BY 4.0`
+- [Luttie](https://luttie.app/luts/kodak-2383) / [Erlla/sony-a7m4-custom-firmware](https://github.com/Erlla/sony-a7m4-custom-firmware) / Adobe Camera Matching — 拟合参照，未复制其数据
+
+> ⚠️ **未再分发的第三方素材**：ARRI 官方 LUT、用户自有的 Lightroom Export LUT 预设与其他授权不明的社区 `.cube` 原文 —— 仅本机留存用于写卡，**不进公共仓**。详见 [`release/v5.0-payload/ZVC/CREDITS.txt`](release/v5.0-payload/ZVC/CREDITS.txt)。
 ## ⚖️ 许可证、严禁商用与防抄袭强制署名要求（必读）
 
 - **严格禁止任何形式商用**：本项目原创代码、逆向结论、文档、UI 设计与分发包依据 **[PolyForm Noncommercial License 1.0.0](LICENSE)** 发布，**明确禁止一切商业用途**（含收费代装/远程付费协助、闲鱼/拼多多/淘宝售卖、付费网盘或付费群分发、有偿课程/软硬件捆绑、商业引流赠品等）。

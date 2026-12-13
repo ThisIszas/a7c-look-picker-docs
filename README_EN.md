@@ -154,13 +154,30 @@ Prefer installing step by step yourself without an AI Agent? Follow our full man
 
 ## 🙏 Acknowledgements & Legal Notice
 
-Built with deep gratitude to the Sony BIONZ X open-source camera research community (`ivica00/bionz-x-research`, `harrisonzhenghanyu-web/a7c-look-picker`, `dino2048/ZV-E10-Custom-LUT`, `dino2048/zv-e10-toolkit`, `ma1co/Sony-PMCA-RE`, `nolan2628/ZVE10-Plugin`, `PCIEARIA/A6400-Extra-Menu`, `751K/sony-look-bridge`, and `abpy/FujifilmCameraProfiles` — full notices in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
+This project stands on the shoulders of many outstanding open-source camera research projects. We gratefully acknowledge the following sources and their contributors (full snapshot commits and original licence texts: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`docs/UPSTREAM_LICENSES.md`](docs/UPSTREAM_LICENSES.md)):
+
+**Upstream base & code**
+
+- **[`waisiwei17/sony-a7c-open-plugin`](https://github.com/waisiwei17/sony-a7c-open-plugin)** (PolyForm NC 1.0.0, v0.5.0 snapshot `f67871d`) — **the direct base of V5.0**: SD-Boot boot chain, deployer toolchain, `mlv2` loader framework and the full engineering documentation set. V5.0 merges its 13 commits from v0.2.2-beta to v0.5.0.
+- **[`ivica00/bionz-x-research`](https://github.com/ivica00/bionz-x-research)** (MIT / host-side `qemu-a7c` GPL-2.0) — SMOD v2 / `mlv2` modular loader architecture, `MenuTouchFull`, the "MODS" tab icon, and the `qemu-a7c` sandbox.
+- **[`dino2048/ZV-E10-Custom-LUT`](https://github.com/dino2048/ZV-E10-Custom-LUT)** (GPL-3.0; the early MIT branch is where `zvc_fl4.ko` came from) — the `zvc_fl4` live colour pipeline protocol, live tweaking, `/ZVC/` hot import, WBI engineering docs, and the source data of the per-brand look packs.
+- **[`dino2048/zv-e10-toolkit`](https://github.com/dino2048/zv-e10-toolkit)** (MIT) — the Windows Sony USB Service Mode length-framing fix (`zve10_senser.py`) and the single-threaded safe session rules.
+- **[`ma1co/Sony-PMCA-RE`](https://github.com/ma1co/Sony-PMCA-RE)** (MIT) — Sony USB Service Mode and the `FileControl` low-level transport protocol.
+- **[`nolan2628/ZVE10-Plugin`](https://github.com/nolan2628/ZVE10-Plugin)** (GPL-3.0) — engineering reference for Cortex-A5 `softfp` / `GLIBC` ABI gating.
+- **[`PCIEARIA/A6400-Extra-Menu`](https://github.com/PCIEARIA/A6400-Extra-Menu)** (PolyForm NC 1.0.0, `Required Notice: Copyright 2026 A6400 Extra-Menu contributors.`) — early exploration of BIONZ X native menus and pure-RAM injection.
+- **`a7c-focus-bracket`** (community share, MIT) — the α7C FW 2.00 field-verified in-camera focus-bracket implementation, one of V5.0's differentiators.
+
+**Look material provenance**
+
+- **[`bheesma/V-Log-Alchemy`](https://github.com/bheesma/V-Log-Alchemy)** (Apache-2.0) — the Hasselblad Phocus rendering path and the ARRI Classic 709 look.
+- **[`Dathinel/rodaje-camaras`](https://github.com/Dathinel/rodaje-cameras)** (CC0-1.0) — ARRI LogC3 / AWG3 rendering computed from published formulas only.
+- **GlassMeter by [Glass Works](https://glass-works.ai/)** (CC BY 4.0) — the look basis for part of the Kodak pack: `Film looks by Glass Works, used under CC BY 4.0`.
+- [Luttie](https://luttie.app/luts/kodak-2383) / [Erlla/sony-a7m4-custom-firmware](https://github.com/Erlla/sony-a7m4-custom-firmware) / Adobe Camera Matching — fitting references only; no data copied.
+
+> ⚠️ **Third-party material not redistributed**: official ARRI LUTs, the owner's own Lightroom Export LUT presets, and other community `.cube` files whose redistribution rights are unclear are kept on the owner card only and are **not** in this public repository. See [`release/v5.0-payload/ZVC/CREDITS.txt`](release/v5.0-payload/ZVC/CREDITS.txt).
 
 - **Strictly Noncommercial**: Released free for personal photography & research under [`LICENSE`](LICENSE) (PolyForm Noncommercial 1.0.0) and [`NOTICE`](NOTICE). Commercial resale, paid installation, hardware/software bundling, or stripping attribution is strictly prohibited.
 - **Disclaimer**: Sony / α7C / ILCE-7C are trademarks of Sony Corporation. This independent community project is not affiliated with Sony. Always verify FW `2.00` before installing.
-
----
-
 ## 💬 Bug Reports, Contact & Discussion Group
 
 Feedback, bug reports, and color tuning discussions are welcome (please include your camera firmware version, deployment stage, and observed symptoms when reporting issues):

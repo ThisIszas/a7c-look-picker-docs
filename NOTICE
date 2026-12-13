@@ -35,9 +35,17 @@ https://github.com/waisiwei17/sony-a7c-open-plugin
    > 许可证：PolyForm Noncommercial 1.0.0（严禁商用，保留原作者署名）
 
 3. 第三方与上游许可边界
-   本项目向全部上游开源研究仓库致谢（完整列表与原始许可证见 THIRD_PARTY_NOTICES.md）。
-   各上游组件版权、快照与原始许可（MIT / CC BY-NC-SA 4.0 / GPL / PolyForm NC 1.0.0）
-   均归其各自原作者所有。
+   本项目致谢全部上游开源研究仓库与素材来源（完整列表、快照 Commit 与原始许可证见
+   THIRD_PARTY_NOTICES.md 与 docs/UPSTREAM_LICENSES.md）：直接底座为
+   waisiwei17/sony-a7c-open-plugin（v0.5.0 快照 f67871d，PolyForm NC 1.0.0），另含
+   ivica00/bionz-x-research（MIT）、dino2048/ZV-E10-Custom-LUT（GPL-3.0，仅早期 MIT 分支
+   移植件）、dino2048/zv-e10-toolkit（MIT）、ma1co/Sony-PMCA-RE（MIT）、
+   nolan2628/ZVE10-Plugin（GPL-3.0，仅参考）、PCIEARIA/A6400-Extra-Menu（PolyForm NC）、
+   a7c-focus-bracket（MIT）；滤镜素材另据 bheesma/V-Log-Alchemy（Apache-2.0）、
+   Dathinel/rodaje-camaras（CC0-1.0）、GlassMeter by Glass Works（CC BY 4.0）等公开来源。
+   各上游组件版权、快照与原始许可（MIT / Apache-2.0 / CC0 / CC BY 4.0 / GPL /
+   PolyForm NC 1.0.0）均归其各自原作者所有；未混编任何 GPL-3.0 与 PolyForm NC 1.0.0
+   二进制产物。
 
 4. 商标与免责声明
    Sony、α7C、ILCE-7C、BIONZ X 为 Sony Corporation 注册商标。本项目为独立非官方社区研究，
