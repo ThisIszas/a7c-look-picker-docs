@@ -1,6 +1,10 @@
 # Private camera dumps, extracted binaries, QEMU overlays, builds, and logs
 /.lab/
 beta_logs/
+/release/beta-stage1-ram/beta_logs/
+/release/v0.3-sd-boot/beta_logs/
+sd_boot_logs/
+/release/v0.3-sd-boot/sd_boot_logs/
 
 # Read-only upstream reference checkouts
 /refs/
@@ -35,12 +39,15 @@ submicro_frames*.bin
 *-receipt-*.json
 *.bak
 .mcp.json
+*.ARW
+*.arw
 .DS_Store
 Thumbs.db
 
 # Files pulled off the camera by --mode inspect-bootchain (camera binaries,
 # boot scripts, preload configuration) - never commit them.
 release/beta-stage1-ram/bootchain_dumps/
+release/v0.3-sd-boot/sd_boot_logs/
 
 # Generated LUT intermediates (1 MB .cube derivatives + zvelook): regenerable, never committed
 release/hasselblad-pack/build/

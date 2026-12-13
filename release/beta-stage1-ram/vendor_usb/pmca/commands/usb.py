@@ -7,21 +7,10 @@ import time
 import struct
 import zipfile
 
-import config
-from ..apk import *
-from .. import appstore
-from .. import firmware
-from .. import installer
-from ..io import *
-from ..marketserver.server import *
-from ..platform import *
-from ..platform.backend.senser import *
-from ..platform.backend.usb import *
 from ..usb import *
 from ..usb.driver import *
 from ..usb.driver.generic import *
 from ..usb.sony import *
-from ..util import http
 
 scriptRoot = getattr(sys, '_MEIPASS', os.path.dirname(__file__) + '/../..')
 
@@ -33,6 +22,8 @@ def printStatus(status):
 
 appListCache = None
 def listApps(enableCache=False):
+ import config
+ from .. import appstore
  global appListCache
  appStoreRepo = appstore.GithubApi(config.githubAppListUser, config.githubAppListRepo)
 
@@ -46,6 +37,8 @@ def listApps(enableCache=False):
 
 def installApp(dev, apkFile=None, appPackage=None, outFile=None):
  """Installs an app on the specified device."""
+ from .. import installer
+ from ..marketserver.server import LocalMarketServer, ServerContext
  certFile = scriptRoot + '/certs/localtest.me.pem'
  with ServerContext(LocalMarketServer(certFile)) as server:
   apkData = None
@@ -86,6 +79,7 @@ def installApp(dev, apkFile=None, appPackage=None, outFile=None):
 
 
 def checkApk(apkFile):
+ from ..apk import ApkParser
  try:
   apk = ApkParser(apkFile)
 
@@ -339,6 +333,7 @@ def getFdat(device):
 
 
 def firmwareUpdateCommand(file, driverName=None):
+ from .. import firmware
  offset, size = firmware.readDat(file)
 
  with importDriver(driverName) as driver:
@@ -370,6 +365,8 @@ def updaterShellCommand(model=None, fdatFile=None, driverName=None, complete=Non
      return
 
    if not complete:
+    from ..platform import CameraShell
+    from ..platform.backend.usb import UsbPlatformBackend
     def complete(device):
      print('Starting updater shell...')
      print('')
@@ -416,6 +413,7 @@ def firmwareUpdateCommandInternal(driver, device, file, offset, size, complete=N
    firmwareUpdateCommandInternal(None, device, file, offset, size, complete)
 
  else:
+  from ..io import ProgressFile
   print('Writing firmware')
   file.seek(offset)
   dev.writeFirmware(ProgressFile(file, size), size, complete)
@@ -465,6 +463,7 @@ def gpsUpdateCommand(file=None, driverName=None):
     return
 
    if not file:
+    from ..util import http
     print('Downloading GPS data')
     file = io.BytesIO(http.get('https://control.d-imaging.sony.co.jp/GPS/assistme.dat').raw_data)
 
@@ -700,6 +699,8 @@ def senserShellCommand(driverName=None, complete=None):
     if complete:
      complete(SonySenserCamera(device))
     else:
+     from ..platform import CameraShell
+     from ..platform.backend.senser import SenserPlatformBackend
      print('Starting service shell...')
      print('')
      CameraShell(SenserPlatformBackend(SonySenserCamera(device))).run()

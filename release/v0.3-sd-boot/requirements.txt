@@ -1,0 +1,4 @@
+# Minimal Python dependencies for Sony ILCE-7C FW 2.00 Stage 1 Beta pure-RAM deployer
+pyusb>=1.2.1
+libusb-package>=1.0.26
+pycryptodomex>=3.20.0

@@ -133,6 +133,7 @@ ZVLOOK01 v1 count=3 file_crc32=0x...
 | `E3000000` | `/ZVC/` 文件夹存在，但里面没有合法 `.bin` 文件 | 确认里面放的是 `.bin`（且不是空文件或超 38,832 B 的非 `ZVLOOK01` 文件） |
 | `D0000001`～`D0000005` | `libInfraFsys.so` 三重指纹校验未匹配 | 固件非 α7C FW `2.00` 或系统库被修改，请核对 `/version.txt == 39119_05.2021111501` |
 | `00021005`（旧版） | 早期仅用裸块设备 `/dev/mmca1` 时被 `mmc_drv` 独占返回 `-EIO` (`5`) | 请升级至当前 `LookPicker.mod` v2.2.3（已内置 `libInfraFsys.so` 桥接，彻底解决） |
+| `已满8次上限,需重启`（`pack_rst_err`/`pack_swp_err ffffffe4`，即 `-28 / -ENOSPC`） | 预编译 MIT `zvc_fl4.ko` 为防实时取景释放正在读取的 3D 网格内存引发崩溃，内核内硬限制单次开机最多热切换 `hot_grid_banks` **8 次**（见 GitHub Issue #2） | 自 `LookPicker.mod` v2.2.3+ 起重复点击当前已载入的同包不再扣减次数；若已切满 8 次不同包，保留当前包正常拍摄，**关机拔电池重启**即可重置 8 次计数 |
 
 ---
 

@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<!-- MIT License - Clean-Room local offline MP3/Audio to Sony a7C FW 2.00 .bin converter -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sony α7C 自定义快门音效转换工坊 (离线版)</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: rgba(18, 24, 38, 0.88);
+      --card-2: rgba(24, 32, 50, 0.78);
+      --border: rgba(120, 138, 166, 0.28);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --orange: #ea7224;
+      --orange-glow: rgba(234, 114, 36, 0.22);
+      --cyan: #38bdf8;
+      --green: #34d399;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 40px;
+      background: radial-gradient(circle at 15% 10%, #152238 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      backdrop-filter: blur(10px);
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-top: 3px solid var(--orange);
+    }
+    .title {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 0 0 4px;
+    }
+    .sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: var(--cyan);
+      font-weight: 600;
+    }
+    .dropzone {
+      border: 2px dashed rgba(234, 114, 36, 0.55);
+      border-radius: 10px;
+      background: rgba(14, 19, 30, 0.72);
+      padding: 26px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone.drag {
+      border-color: var(--orange);
+      background: var(--orange-glow);
+    }
+    .dropzone strong {
+      display: block;
+      font-size: 15px;
+      margin-bottom: 6px;
+    }
+    .dropzone span {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    button:hover:not(:disabled) { border-color: var(--cyan); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary {
+      background: var(--orange);
+      border-color: #fb923c;
+      color: #fff;
+    }
+    button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+    button.accent {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--cyan);
+      color: #e0f2fe;
+    }
+    .wave-wrap {
+      position: relative;
+      margin-top: 10px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #080b11;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 150px;
+      cursor: ew-resize;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .field {
+      background: rgba(11, 15, 23, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .field label b { color: var(--text); font-family: ui-monospace, monospace; }
+    input[type="range"] { width: 100%; accent-color: var(--orange); }
+    select, input[type="text"] {
+      width: 100%;
+      background: #0f1522;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 13px;
+    }
+    .slots {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .slot-btn {
+      flex: 1 1 130px;
+      text-align: center;
+      padding: 8px 10px;
+    }
+    .slot-btn.active {
+      background: var(--orange-glow);
+      border-color: var(--orange);
+      color: #ffedd5;
+    }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      align-items: center;
+      margin-top: 10px;
+    }
+    .badge-ok { color: var(--green); font-weight: 600; }
+    .badge-err { color: var(--red); font-weight: 600; }
+    .guide {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: rgba(52, 211, 153, 0.08);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    code {
+      background: rgba(15, 23, 42, 0.9);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: ui-monospace, Consolas, monospace;
+      color: #fde68a;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card header">
+      <div>
+        <h1 class="title">Sony α7C 自定义快门音效转换工坊</h1>
+        <p class="sub">纯本地浏览器离线运行（支持 MP3 / WAV / M4A / OGG / FLAC），零上传、直接导出相机 <code>.bin</code></p>
+      </div>
+      <div class="pill">ILCE-7C FW 2.00 · Sony 24 kHz SDS ADPCM</div>
+    </div>
+
+    <div class="card">
+      <div id="dropzone" class="dropzone">
+        <strong>点击选择或拖拽上传 MP3 / 音频文件</strong>
+        <span>自动跳过片头静音，支持可视化拖拽选取快门声片段（最长 ~1188 ms / 29,440 B）</span>
+        <input id="file-input" type="file" accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*" hidden />
+      </div>
+
+      <div class="toolbar">
+        <div id="file-info" class="sub">尚未加载音频文件（也可点击右侧生成 1kHz 校准音体验）</div>
+        <div class="btn-row">
+          <button id="btn-1khz" type="button" class="accent">生成 1kHz 校准音</button>
+          <button id="btn-play-src" type="button" disabled>试听原片段</button>
+          <button id="btn-play-cam" type="button" disabled>试听相机实机音质 (SDS ADPCM 24kHz)</button>
+        </div>
+      </div>
+
+      <div class="wave-wrap">
+        <canvas id="wave" width="880" height="150"></canvas>
+      </div>
+
+      <div class="grid">
+        <div class="field">
+          <label><span>起始位置 (点击波形可调)</span><b id="lbl-start">0 ms</b></label>
+          <input id="rng-start" type="range" min="0" max="0" value="0" step="1" disabled />
+        </div>
+        <div class="field">
+          <label><span>截取时长 (上限 ~1188ms)</span><b id="lbl-dur">300 ms</b></label>
+          <input id="rng-dur" type="range" min="40" max="1180" value="300" step="10" />
+        </div>
+        <div class="field">
+          <label><span>标准化峰值</span><b id="lbl-gain">-1.0 dB</b></label>
+          <input id="rng-gain" type="range" min="-12" max="0" value="-1" step="0.5" />
+        </div>
+        <div class="field">
+          <label><span>结尾淡出 (防爆音)</span><b id="lbl-fade">5 ms</b></label>
+          <input id="rng-fade" type="range" min="0" max="80" value="5" step="1" />
+        </div>
+        <div class="field">
+          <label><span>目标硬件采样率</span><b id="lbl-rate">24000 Hz</b></label>
+          <select id="sel-rate">
+            <option value="24000" selected>24000 Hz (默认/实证)</option>
+            <option value="16000">16000 Hz</option>
+            <option value="22050">22050 Hz</option>
+            <option value="32000">32000 Hz</option>
+          </select>
+        </div>
+        <div class="field">
+          <label><span>兼容保护</span><b>32B 对齐</b></label>
+          <label style="color:var(--text);font-size:13px;margin:4px 0 0;justify-content:flex-start;gap:8px;cursor:pointer;">
+            <input id="chk-avoid512" type="checkbox" checked />
+            避开 512 字节整数倍
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="slots">
+        <button type="button" class="slot-btn active" data-slot="01_">SD 音效 1 (前缀 01_)</button>
+        <button type="button" class="slot-btn" data-slot="02_">SD 音效 2 (前缀 02_)</button>
+        <button type="button" class="slot-btn" data-slot="03_">SD 音效 3 (前缀 03_)</button>
+      </div>
+
+      <div class="toolbar" style="margin-top:6px;">
+        <div style="flex:1 1 280px;">
+          <input id="out-name" type="text" value="01_shutter.bin" placeholder="输出文件名 (仅限英文/数字/下划线 .bin)" />
+        </div>
+        <button id="btn-export" type="button" class="primary" disabled>导出自定义音效 (.bin)</button>
+      </div>
+
+      <div class="stats">
+        <span>输出体积: <b id="stat-size">0 B</b> / 29,440 B</span>
+        <span>实际时长: <b id="stat-ms">0.0 ms</b></span>
+        <span id="stat-status" class="badge-ok">等待导入音频</span>
+      </div>
+
+      <div class="guide">
+        <b>上机存放目录与用法：</b><br />
+        将导出的 Sony SDS ADPCM <code>.bin</code> 放入相机 SD 卡根目录下的 <code>\SOUNDS\</code> 文件夹（例如 <code>E:\SOUNDS\01_leica_m6.bin</code>，支持多文件按字母排序识别）。<br />
+        把 <code>ShutterSound.mod</code> 放入 <code>\mods\</code> 后，插回相机<b>拔电池冷启动一次</b>，在 <code>菜单 ★ → 快门音效</code> 用 <code>◀▶</code> 选择音效/音量、按 <code>OK</code> 即时试听。
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BLOCK_BYTES = 32;
+    const SAMPLES_PER_FRAME = 31;
+    const MAX_BYTES = 0x7300; // 29440 B = 920 SDS frames (~1188 ms @ 24 kHz)
+
+    const app = {
+      audioCtx: null,
+      mono: null,      // Float32Array
+      srcRate: 48000,
+      srcName: "shutter",
+      slotPrefix: "01_",
+      binBytes: null,  // Uint8Array
+      outRate: 24000,
+      startMs: 0,
+      durMs: 300,
+      gainDb: -1.0,
+      fadeMs: 5,
+      avoid512: true,
+      dragging: false
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function getAudioCtx() {
+      if (!app.audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        app.audioCtx = new AC();
+      }
+      if (app.audioCtx.state === "suspended") app.audioCtx.resume();
+      return app.audioCtx;
+    }
+
+    function sanitizeStem(raw) {
+      let s = (raw || "shutter").replace(/\.[^.]+$/, "");
+      s = s.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
+      if (!s) s = "shutter";
+      return s.slice(0, 20);
+    }
+
+    function updateOutFilename() {
+      const stem = sanitizeStem(app.srcName);
+      $("out-name").value = `${app.slotPrefix}${stem}.bin`;
+    }
+
+    function mixToMono(audioBuffer) {
+      const len = audioBuffer.length;
+      const ch = audioBuffer.numberOfChannels;
+      const out = new Float32Array(len);
+      for (let c = 0; c < ch; c++) {
+        const data = audioBuffer.getChannelData(c);
+        for (let i = 0; i < len; i++) out[i] += data[i] / ch;
+      }
+      return out;
+    }
+
+    function detectOnsetMs(mono, rate) {
+      const thr = Math.pow(10, -50 / 20); // -50 dBFS
+      for (let i = 0; i < mono.length; i++) {
+        if (Math.abs(mono[i]) > thr) {
+          return Math.max(0, Math.floor((i * 1000) / rate) - 4);
+        }
+      }
+      return 0;
+    }
+
+    function drawWaveform() {
+      const canvas = $("wave");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.fillStyle = "#080b11";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+
+      if (!app.mono || !app.mono.length) return;
+
+      const totalMs = (app.mono.length * 1000) / app.srcRate;
+      const x0 = Math.max(0, Math.min(w, (app.startMs / totalMs) * w));
+      const x1 = Math.max(x0 + 2, Math.min(w, ((app.startMs + app.durMs) / totalMs) * w));
+
+      ctx.fillStyle = "rgba(234, 114, 36, 0.16)";
+      ctx.fillRect(x0, 0, x1 - x0, h);
+      ctx.strokeStyle = "#ea7224";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x0, 0.5, x1 - x0, h - 1);
+
+      const step = Math.max(1, Math.floor(app.mono.length / w));
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let px = 0; px < w; px++) {
+        const idx0 = Math.floor((px / w) * app.mono.length);
+        const idx1 = Math.min(app.mono.length, idx0 + step);
+        let mn = 0, mx = 0;
+        for (let k = idx0; k < idx1; k++) {
+          const v = app.mono[k];
+          if (v < mn) mn = v;
+          if (v > mx) mx = v;
+        }
+        const yTop = (1 - mx) * (h / 2);
+        const yBot = (1 - mn) * (h / 2);
+        ctx.moveTo(px + 0.5, yTop);
+        ctx.lineTo(px + 0.5, Math.max(yTop + 1, yBot));
+      }
+      ctx.stroke();
+    }
+
+    async function rebuildBin() {
+      drawWaveform();
+      if (!app.mono || !app.mono.length) return;
+
+      const startSample = Math.min(app.mono.length - 1, Math.floor((app.startMs * app.srcRate) / 1000));
+      const sliceCount = Math.max(1, Math.min(app.mono.length - startSample, Math.floor((app.durMs * app.srcRate) / 1000)));
+      const slice = app.mono.subarray(startSample, startSample + sliceCount);
+
+      const outFrames = Math.max(1, Math.round((slice.length / app.srcRate) * app.outRate));
+      const offCtx = new OfflineAudioContext(1, outFrames, app.outRate);
+      const srcBuf = offCtx.createBuffer(1, slice.length, app.srcRate);
+      srcBuf.copyToChannel(slice, 0);
+
+      const node = offCtx.createBufferSource();
+      node.buffer = srcBuf;
+      node.connect(offCtx.destination);
+      node.start(0);
+
+      const rendered = await offCtx.startRendering();
+      const y = new Float32Array(rendered.getChannelData(0));
+
+      let peak = 0;
+      for (let i = 0; i < y.length; i++) {
+        const a = Math.abs(y[i]);
+        if (a > peak) peak = a;
+      }
+      const g = Math.pow(10, app.gainDb / 20) / (peak || 1);
+      for (let i = 0; i < y.length; i++) y[i] *= g;
+
+      const nf = Math.min(y.length, Math.max(0, Math.floor((app.outRate * app.fadeMs) / 1000)));
+      for (let i = 0; i < nf; i++) {
+        y[y.length - nf + i] *= 1 - (i + 1) / nf;
+      }
+
+      const out = encodeSonySds(y, app.avoid512);
+      const frames = Math.floor(out.length / BLOCK_BYTES);
+      app.binBytes = out;
+      $("stat-size").textContent = `${out.length.toLocaleString()} B (${frames} 帧)`;
+      $("stat-ms").textContent = `${((frames * SAMPLES_PER_FRAME * 1000) / app.outRate).toFixed(1)} ms`;
+
+      const over = out.length > MAX_BYTES;
+      $("stat-status").className = over ? "badge-err" : "badge-ok";
+      $("stat-status").textContent = over
+        ? `超出相机上限 (${MAX_BYTES} B)，请缩短截取时长`
+        : `就绪 (Sony SDS ADPCM · 可直接拷贝至 SD 卡 \\SOUNDS\\)`;
+
+      $("btn-play-src").disabled = false;
+      $("btn-play-cam").disabled = false;
+      $("btn-export").disabled = over;
+    }
+
+    function encodeSonySds(floatSamples, avoid512) {
+      const nFrames = Math.ceil(floatSamples.length / SAMPLES_PER_FRAME);
+      const totalSamples = nFrames * SAMPLES_PER_FRAME;
+      const pcm16 = new Int16Array(totalSamples);
+      for (let i = 0; i < floatSamples.length; i++) {
+        const s = Math.round(floatSamples[i] * 32767);
+        pcm16[i] = Math.max(-32767, Math.min(32767, s));
+      }
+
+      const needExtraPad = Boolean(avoid512) && ((nFrames * BLOCK_BYTES) % 512 === 0);
+      const out = new Uint8Array((nFrames + (needExtraPad ? 1 : 0)) * BLOCK_BYTES);
+      let prev = 0;
+      const cand = new Uint8Array(BLOCK_BYTES);
+      const best = new Uint8Array(BLOCK_BYTES);
+
+      for (let f = 0; f < nFrames; f++) {
+        const base = f * SAMPLES_PER_FRAME;
+        let allZero = (prev === 0);
+        if (allZero) {
+          for (let j = 0; j < SAMPLES_PER_FRAME; j++) {
+            if (pcm16[base + j] !== 0) { allZero = false; break; }
+          }
+        }
+        if (allZero) continue;
+
+        let bestErr = Infinity;
+        let bestPrev = prev;
+        for (let mode = 0; mode <= 1; mode++) {
+          for (let sh = 0; sh <= 8; sh++) {
+            let p = prev;
+            let err = 0;
+            cand[0] = (mode << 4) | sh;
+            const half = sh > 0 ? (1 << (sh - 1)) : 0;
+            for (let j = 0; j < SAMPLES_PER_FRAME; j++) {
+              const target = pcm16[base + j];
+              const pred = mode === 0 ? 0 : Math.trunc((p * 15) / 16);
+              const diff = target - pred;
+              let q;
+              if (sh === 0) {
+                q = diff;
+              } else {
+                q = diff >= 0 ? ((diff + half) >> sh) : -((-diff + half) >> sh);
+              }
+              if (q < -128) q = -128;
+              else if (q > 127) q = 127;
+              let rec = pred + (q << sh);
+              if (rec < -32768) rec = -32768;
+              else if (rec > 32767) rec = 32767;
+              const d = target - rec;
+              err += d * d;
+              cand[1 + j] = q & 0xff;
+              p = rec;
+            }
+            if (err < bestErr) {
+              bestErr = err;
+              bestPrev = p;
+              best.set(cand);
+            }
+          }
+        }
+        out.set(best, f * BLOCK_BYTES);
+        prev = bestPrev;
+      }
+      return out;
+    }
+
+    function decodeSonySds(binBytes) {
+      const frames = Math.floor(binBytes.length / BLOCK_BYTES);
+      const out = new Float32Array(frames * SAMPLES_PER_FRAME);
+      let prev = 0;
+      let idx = 0;
+      for (let f = 0; f < frames; f++) {
+        const off = f * BLOCK_BYTES;
+        const hdr = binBytes[off];
+        const mode = (hdr >> 4) & 0x0f;
+        const sh = hdr & 0x0f;
+        for (let j = 1; j < BLOCK_BYTES; j++) {
+          const raw = binBytes[off + j];
+          const q = raw >= 128 ? raw - 256 : raw;
+          const pred = mode === 0 ? 0 : Math.trunc((prev * 15) / 16);
+          const rec = Math.max(-32768, Math.min(32767, pred + (q << sh)));
+          out[idx++] = rec / 32768.0;
+          prev = rec;
+        }
+      }
+      return out;
+    }
+
+    async function loadFile(file) {
+      if (!file) return;
+      const ac = getAudioCtx();
+      const buf = await file.arrayBuffer();
+      const decoded = await ac.decodeAudioData(buf);
+      app.mono = mixToMono(decoded);
+      app.srcRate = decoded.sampleRate;
+      app.srcName = file.name || "shutter";
+
+      const totalMs = Math.max(1, Math.floor((app.mono.length * 1000) / app.srcRate));
+      app.startMs = detectOnsetMs(app.mono, app.srcRate);
+      if (totalMs - app.startMs < 40) app.startMs = 0;
+      app.durMs = Math.min(300, Math.max(40, totalMs - app.startMs));
+
+      $("rng-start").max = Math.max(0, totalMs - 40);
+      $("rng-start").value = app.startMs;
+      $("rng-start").disabled = false;
+      $("lbl-start").textContent = `${app.startMs} ms`;
+      $("rng-dur").value = Math.min(1180, Math.max(40, Math.round(app.durMs / 10) * 10));
+      app.durMs = Number($("rng-dur").value);
+      $("lbl-dur").textContent = `${app.durMs} ms`;
+
+      $("file-info").textContent = `已加载: ${file.name} (${app.srcRate} Hz, ${decoded.numberOfChannels} 声道, ${totalMs} ms)`;
+      updateOutFilename();
+      await rebuildBin();
+    }
+
+    async function generate1kHz() {
+      const rate = app.outRate;
+      const n = Math.floor(rate * 0.3);
+      const mono = new Float32Array(n);
+      for (let i = 0; i < n; i++) mono[i] = Math.sin((2 * Math.PI * 1000 * i) / rate);
+      app.mono = mono;
+      app.srcRate = rate;
+      app.srcName = "1khz_cal";
+      app.startMs = 0;
+      app.durMs = 300;
+      $("rng-start").max = 0;
+      $("rng-start").value = 0;
+      $("rng-start").disabled = true;
+      $("lbl-start").textContent = "0 ms";
+      $("rng-dur").value = 300;
+      $("lbl-dur").textContent = "300 ms";
+      $("file-info").textContent = `已生成 1 kHz 采样率校准音 (${rate} Hz, 300 ms)`;
+      updateOutFilename();
+      await rebuildBin();
+    }
+
+    function playFloatArray(samples, rate) {
+      const ac = getAudioCtx();
+      const buf = ac.createBuffer(1, samples.length, rate);
+      buf.copyToChannel(samples, 0);
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      src.connect(ac.destination);
+      src.start();
+    }
+
+    $("btn-play-src").onclick = () => {
+      if (!app.mono) return;
+      const s0 = Math.floor((app.startMs * app.srcRate) / 1000);
+      const cnt = Math.max(1, Math.min(app.mono.length - s0, Math.floor((app.durMs * app.srcRate) / 1000)));
+      playFloatArray(app.mono.slice(s0, s0 + cnt), app.srcRate);
+    };
+
+    $("btn-play-cam").onclick = () => {
+      if (!app.binBytes) return;
+      playFloatArray(decodeSonySds(app.binBytes), app.outRate);
+    };
+
+    $("btn-1khz").onclick = generate1kHz;
+
+    $("btn-export").onclick = () => {
+      if (!app.binBytes || app.binBytes.length > MAX_BYTES) return;
+      let name = ($("out-name").value || "01_shutter.bin").trim();
+      name = name.replace(/[^A-Za-z0-9_.-]+/g, "_");
+      if (!name.toLowerCase().endsWith(".bin")) name += ".bin";
+      const blob = new Blob([app.binBytes], { type: "application/octet-stream" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    const dz = $("dropzone");
+    const fi = $("file-input");
+    dz.onclick = () => fi.click();
+    fi.onchange = (e) => loadFile(e.target.files[0]);
+    dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("drag"); };
+    dz.ondragleave = () => dz.classList.remove("drag");
+    dz.ondrop = (e) => {
+      e.preventDefault();
+      dz.classList.remove("drag");
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+    };
+
+    $("rng-start").oninput = (e) => {
+      app.startMs = Number(e.target.value);
+      $("lbl-start").textContent = `${app.startMs} ms`;
+      rebuildBin();
+    };
+    $("rng-dur").oninput = (e) => {
+      app.durMs = Number(e.target.value);
+      $("lbl-dur").textContent = `${app.durMs} ms`;
+      rebuildBin();
+    };
+    $("rng-gain").oninput = (e) => {
+      app.gainDb = Number(e.target.value);
+      $("lbl-gain").textContent = `${app.gainDb.toFixed(1)} dB`;
+      rebuildBin();
+    };
+    $("rng-fade").oninput = (e) => {
+      app.fadeMs = Number(e.target.value);
+      $("lbl-fade").textContent = `${app.fadeMs} ms`;
+      rebuildBin();
+    };
+    $("sel-rate").onchange = (e) => {
+      app.outRate = Number(e.target.value);
+      $("lbl-rate").textContent = `${app.outRate} Hz`;
+      rebuildBin();
+    };
+    $("chk-avoid512").onchange = (e) => {
+      app.avoid512 = e.target.checked;
+      rebuildBin();
+    };
+
+    document.querySelectorAll(".slot-btn").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll(".slot-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        app.slotPrefix = btn.dataset.slot;
+        updateOutFilename();
+      };
+    });
+
+    const pickWavePos = (evt) => {
+      if (!app.mono || !app.mono.length) return;
+      const rect = $("wave").getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (evt.clientX - rect.left) / rect.width));
+      const totalMs = (app.mono.length * 1000) / app.srcRate;
+      app.startMs = Math.max(0, Math.min(Number($("rng-start").max), Math.round(ratio * totalMs)));
+      $("rng-start").value = app.startMs;
+      $("lbl-start").textContent = `${app.startMs} ms`;
+      rebuildBin();
+    };
+
+    $("wave").onmousedown = (e) => { app.dragging = true; pickWavePos(e); };
+    window.onmousemove = (e) => { if (app.dragging) pickWavePos(e); };
+    window.onmouseup = () => { app.dragging = false; };
+
+    drawWaveform();
+  </script>
+</body>
+</html>

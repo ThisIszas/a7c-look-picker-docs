@@ -1,0 +1,44 @@
+Required Notice: Copyright (c) 2026 Sony a7C (ILCE-7C) Open Plugin Project Contributors (https://github.com/waisiwei17/sony-a7c-open-plugin).
+Required Notice: Source repository https://github.com/waisiwei17/sony-a7c-open-plugin MUST be explicitly credited whenever any part of this project (scripts, tools, UI designs, documentation, reverse-engineering findings, or precompiled binaries) is referenced, adapted, or redistributed.
+
+================================================================================
+非商业用途与强制署名声明（Noncommercial & Mandatory Attribution Notice）
+================================================================================
+
+官方唯一发布源（Canonical Upstream Repository）：
+https://github.com/waisiwei17/sony-a7c-open-plugin
+
+1. 严禁任何形式的商业用途（Strictly Noncommercial）
+   本项目原创脚本、工程文档、UI 设计、专属校色包及预编译升级包依据
+   PolyForm Noncommercial License 1.0.0（完整原文见根目录 LICENSE）免费发布，
+   仅限个人摄影、学习、研究与非商业摄影社区自由交流。
+   明确禁止一切直接或间接商业使用，包括但不限于：
+   - 收费代安装、远程付费协助、付费调试或作为商业服务卖点；
+   - 通过闲鱼、拼多多、淘宝、网店、付费社群、付费网盘提取码或收费教程
+     出售、倒卖本仓库脚本、预编译包或配套 LUT 合集包；
+   - 集成、捆绑进任何商业硬件设备、商业软件工具箱、收费固件包或商业引流赠品；
+   - 抹除作者署名、修改版本号换壳后冒充“自研原创”发布或商业引流。
+
+2. 强制注明出处（Mandatory Attribution）
+   依据 PolyForm Noncommercial License 1.0.0 的 Notices 强制条款，任何个人、媒体、
+   视频博主或开源项目在引用、搬运教程、分流升级包或参考本项目成果时，必须遵守：
+   - 在显眼位置（GitHub README、发布说明、视频简介/置顶评论、图文正文或分发包根目录）
+     完整标注本项目链接：https://github.com/waisiwei17/sony-a7c-open-plugin；
+   - 完整保留顶部两条 Required Notice 原文行、本 NOTICE 文件、LICENSE、
+     THIRD_PARTY_NOTICES.md 与 MANIFEST.sha256；
+   - 针对尚未开源的预编译二进制产物，未经作者书面许可，不得对其进行反编译移植、
+     去署名重打包或二次再分发。
+
+   建议教程/转发标准署名块：
+   > 基于开源项目：sony-a7c-open-plugin（非商业免费开源）
+   > 项目地址：https://github.com/waisiwei17/sony-a7c-open-plugin
+   > 许可证：PolyForm Noncommercial 1.0.0（严禁商用，保留原作者署名）
+
+3. 第三方与上游许可边界
+   本项目向全部上游开源研究仓库致谢（完整列表与原始许可证见 THIRD_PARTY_NOTICES.md）。
+   各上游组件版权、快照与原始许可（MIT / CC BY-NC-SA 4.0 / GPL / PolyForm NC 1.0.0）
+   均归其各自原作者所有。
+
+4. 商标与免责声明
+   Sony、α7C、ILCE-7C、BIONZ X 为 Sony Corporation 注册商标。本项目为独立非官方社区研究，
+   与索尼公司无任何关联、授权或背书。请严格核对机身固件为 Ver. 2.00 并按安全指引使用。
