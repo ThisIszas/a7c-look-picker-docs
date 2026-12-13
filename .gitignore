@@ -45,3 +45,5 @@ release/beta-stage1-ram/bootchain_dumps/
 # Generated LUT intermediates (1 MB .cube derivatives + zvelook): regenerable, never committed
 release/hasselblad-pack/build/
 release/arri-pack/build/
+release/hasselblad-pack/lantiao/
+release/hasselblad-pack/hasselblad-5.bin

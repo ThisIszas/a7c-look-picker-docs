@@ -32,7 +32,7 @@ MANIFEST = [
     ("\u7406\u5149-6\u6b3e.bin", os.path.join(V3, "packages", "upstream", "ricoh-gr3-6.bin"), 6, "upstream/ricoh-gr3-6.bin"),
     ("\u7d22\u5c3c\u7406\u5149\u6269\u5c55-11\u6b3e.bin", os.path.join(UP, "release", "v0.3-sd-boot", "sd_card_files", "ZVC", "a7c_extra_11.bin"), 11, "upstream open-plugin a7c_extra_11.bin"),
     ("\u6211\u4eec\u7684\u6df7\u5408-18\u6b3e.bin", os.path.join(LAB, "release", "look-merge-v1", "a7c-look-merged-18.bin"), 18, "this project: r6 recipes + FL2/FL3 Warm + short names"),
-    ("\u54c8\u82cf-2\u6b3e.bin", os.path.join(LAB, "release", "hasselblad-pack", "hasselblad-2.bin"), 2, "Hasselblad Phocus (Apache-2.0, community recreation)"),
+    ("\u54c8\u82cf-5\u6b3e.bin", os.path.join(LAB, "release", "hasselblad-pack", "hasselblad-5.bin"), 5, "Hasselblad Phocus (Apache-2.0) + Lan Diao presets"),
     ("\u963f\u83b1-2\u6b3e.bin", os.path.join(LAB, "release", "arri-pack", "arri-2.bin"), 2, "ARRI Classic 709 + LogC3 (Apache-2.0 / CC0, community recreation)"),
 ]
 
@@ -55,6 +55,9 @@ Sources and licences
     recreation of the recovered Phocus rendering path, not an official
     Hasselblad product; the derivation is documented in the project repo
     (release/hasselblad-pack/).
+  - the three blue-tone looks in the Hasselblad pack are Lightroom Export LUT
+    presets (AdobeRGB1998, converted to sRGB here), provided by the owner of
+    this card; they are not redistributed in the project repo.
   - ARRI pack: the ARRI Classic 709 look (Apache-2.0, same source as above) and
     the ARRI LogC3 EI 800 / AWG3 -> Rec.709 rendering computed from the published
     ARRI formulas (CC0-1.0).  Community recreation, not affiliated with ARRI;
