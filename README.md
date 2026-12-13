@@ -1,3 +1,30 @@
+<!-- V5.0-BANNER-START -->
+
+> ## V5.0 · 哈苏蓝调 / 阿莱 / 星星推荐 LUT 包 + 对焦包围浮层
+>
+> 本仓库为上游 [waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin) 的 **V5.0 增强分支**，在 v0.5.0 SD-Boot 底座之上增加了实机验证过的差异化功能。
+>
+> | 项目 | 说明 |
+> | --- | --- |
+> | **对焦包围浮层** | `Mods` 页新增对焦包围面板：张数 / 步进 / 延迟可调，拍摄中实时显示状态 |
+> | **滤镜包扩充至 10 包 / 98 款** | 哈苏蓝调 5 款、阿莱 2 款、星星推荐 8 款、混合 18 款等，均已真机冷启动验收 |
+> | **滤镜包构建链** | 目录驱动构建器：往预设目录丢 `.cube` 重跑即长包；`.cube` → `ZVLOOK01` → `.bin` 全本地可复现 |
+> | **SD 卡 `/ZVC/` 热导入** | 外置包 10 个已按机型重整并独立复验，机身 `Mods` 页可直接选择 |
+>
+> ### 📄 完整发布说明（更新了什么 / 如何安装 / 与上游差异对照）
+> 请先阅读 **[`RELEASE_V5.0.md`](RELEASE_V5.0.md)**。
+>
+> ### ⬆️ 固件版本要求
+> **必须**是 Sony α7C 原厂固件 `Ver. 2.00`（build `39119_05.2021111501`）。
+> 版本**低于 2.00** 的机器请先升级：
+>
+> - 固件 2.00.0 升级包（仅限版本低于 2.00.0 的机器使用）
+> - 链接：<https://pan.baidu.com/s/1I6t8eXwyQftyazpzprS-Pw?pwd=8888>
+> - 提取码：`8888`
+>
+> ⚠️ 本分支为个人研究/非商业项目，遵循 **PolyForm Noncommercial License 1.0.0**，**严禁任何商业用途**。
+
+<!-- V5.0-BANNER-END -->
 # Sony α7C (ILCE-7C) Open Plugin Project
 
 > **官方开源发布地址**：**[https://github.com/waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)**
