@@ -32,13 +32,14 @@ MANIFEST = [
     ("\u7406\u5149-6\u6b3e.bin", os.path.join(V3, "packages", "upstream", "ricoh-gr3-6.bin"), 6, "upstream/ricoh-gr3-6.bin"),
     ("\u7d22\u5c3c\u7406\u5149\u6269\u5c55-11\u6b3e.bin", os.path.join(UP, "release", "v0.3-sd-boot", "sd_card_files", "ZVC", "a7c_extra_11.bin"), 11, "upstream open-plugin a7c_extra_11.bin"),
     ("\u6211\u4eec\u7684\u6df7\u5408-18\u6b3e.bin", os.path.join(LAB, "release", "look-merge-v1", "a7c-look-merged-18.bin"), 18, "this project: r6 recipes + FL2/FL3 Warm + short names"),
-    ("\u54c8\u82cf-5\u6b3e.bin", os.path.join(LAB, "release", "hasselblad-pack", "hasselblad-5.bin"), 5, "Hasselblad Phocus (Apache-2.0) + Lan Diao presets"),
+    ("\u54c8\u82cf-17\u6b3e.bin", os.path.join(LAB, "release", "hasselblad-pack", "hasselblad-17.bin"), 17, "Hasselblad Phocus (Apache-2.0) + Lan Diao 01-15"),
     ("\u963f\u83b1-2\u6b3e.bin", os.path.join(LAB, "release", "arri-pack", "arri-2.bin"), 2, "ARRI Classic 709 + LogC3 (Apache-2.0 / CC0, community recreation)"),
-    ("\u661f\u661f\u63a8\u8350-1\u6b3e.bin", os.path.join(LAB, "release", "star-pack", "star-1.bin"), 1, "user presets folder (D:/调色预设/星星推荐)"),
+    ("\u661f\u661f\u63a8\u8350-8\u6b3e.bin", os.path.join(LAB, "release", "star-pack", "star-8.bin"), 8, "user presets folder (D:/调色预设/星星推\u8350)"),
+    ("\u54c8\u82cf\u84dd\u8c03-15\u6b3e.bin", os.path.join(LAB, "release", "hasselblad-pack", "lantiao-15.bin"), 15, "Hasselblad Lan Diao 16-30"),
 ]
 
 # old packs that must disappear (their recipes are covered by our mixed 18)
-DROP = ["default-18-film.bin", "r6-final.bin", "sony-complete-10.bin", "fuji-complete-12.bin", "kodak-film-14.bin", "leica-looks-12.bin", "ricoh-gr3-6.bin", "a7c_extra_11.bin", "a7c-look-merged-18.bin"]
+DROP = ["default-18-film.bin", "r6-final.bin", "sony-complete-10.bin", "fuji-complete-12.bin", "kodak-film-14.bin", "leica-looks-12.bin", "ricoh-gr3-6.bin", "a7c_extra_11.bin", "a7c-look-merged-18.bin", "\u54c8\u82cf-5\u6b3e.bin", "\u661f\u661f\u63a8\u8350-1\u6b3e.bin"]
 
 CREDITS = """
 Sony a7C open plugin - SD /ZVC/ pack list (reorganized 2026-12-13)
@@ -56,9 +57,14 @@ Sources and licences
     recreation of the recovered Phocus rendering path, not an official
     Hasselblad product; the derivation is documented in the project repo
     (release/hasselblad-pack/).
-  - the three blue-tone looks in the Hasselblad pack are Lightroom Export LUT
+  - the 30 blue-tone looks ('Hasselblad Lan Diao') are Lightroom Export LUT
     presets (AdobeRGB1998, converted to sRGB here), provided by the owner of
-    this card; they are not redistributed in the project repo.
+    this card; they are not redistributed in the project repo.  Presets 01-15
+    sit in the 17-look Hasselblad pack, 16-30 in the 15-look blue-tone pack.
+  - the 'star recommend' pack is built from the owner's own exported .cube
+    presets (Xingtu / Lightroom / Resolve); not redistributed in the project
+    repo.  Pairs exported at two different cube resolutions are de-duplicated
+    by comparing the sampled lattice, so each look appears once.
   - ARRI pack: the ARRI Classic 709 look (Apache-2.0, same source as above) and
     the ARRI LogC3 EI 800 / AWG3 -> Rec.709 rendering computed from the published
     ARRI formulas (CC0-1.0).  Community recreation, not affiliated with ARRI;
