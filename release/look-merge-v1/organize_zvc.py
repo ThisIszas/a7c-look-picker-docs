@@ -38,7 +38,7 @@ MANIFEST = [
 ]
 
 # old packs that must disappear (their recipes are covered by our mixed 18)
-DROP = ["default-18-film.bin", "r6-final.bin", "sony-complete-10.bin", "fuji-complete-12.bin", "kodak-film-14.bin", "leica-looks-12.bin", "ricoh-gr3-6.bin", "a7c_extra_11.bin", "a7c-look-merged-18.bin", "\u54c8\u82cf-5\u6b3e.bin", "\u661f\u661f\u63a8\u8350-1\u6b3e.bin"]
+DROP = ["default-18-film.bin", "r6-final.bin", "sony-complete-10.bin", "fuji-complete-12.bin", "kodak-film-14.bin", "leica-looks-12.bin", "ricoh-gr3-6.bin", "a7c_extra_11.bin", "a7c-look-merged-18.bin", "\u661f\u661f\u63a8\u8350-1\u6b3e.bin"]
 
 CREDITS = """
 Sony a7C open plugin - SD /ZVC/ pack list (reorganized 2026-12-13)
@@ -152,7 +152,11 @@ def main():
         cnt = bundle_slots(open(dst, "rb").read())
         print("   wrote", new_name, os.path.getsize(dst), got[:12], cnt, "slots")
     # 3) drop the redundant packs
+    keep = set(n for n, _, _, _ in MANIFEST)
     for f in DROP:
+        if f in keep:
+            print("   SKIP drop (kept by manifest):", f)
+            continue
         p = zvc + "/" + f
         if os.path.exists(p):
             os.remove(p)
