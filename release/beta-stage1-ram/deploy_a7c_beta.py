@@ -330,6 +330,27 @@ def exec_flash_stale_rm(dev, tag: str, cmd: str, timeout: float = 30.0) -> dict:
         raise ValueError(f"Blocked flash unlink command (not whitelisted): {cmd!r}")
     return _exec_framed_shell(dev, tag, cmd, timeout)
 
+
+# Historical backups of the retired V4 boot package. They live on the same
+# persistent vfat partition as /etc (nflasha10) and nothing reads them any
+# more. The path list is exact: no wildcards, no shell expansion.
+PREBACKUP_TMP_PATHS = (
+    "/tmp/a6400-film-boot-v15.tar.pre-dcp18-backup",
+    "/tmp/a6400-film-boot-v15.tar.pre-nc33-backup",
+    "/tmp/a6400-film-boot-v15.tar.pre-reader-fix-backup",
+    "/tmp/a6400-film-boot-v15.tar.pre-viewer-backup",
+)
+FLASH_PREBACKUP_RM_RE = re.compile(
+    r"^/tmp_bt/zvc_ctl rm /tmp/a6400-film-boot-v15" + chr(92) + ".tar" + chr(92) + ".pre-"
+    r"(dcp18|nc33|reader-fix|viewer)-backup$"
+)
+
+
+def exec_flash_prebackup_rm(dev, tag: str, cmd: str, timeout: float = 60.0) -> dict:
+    if not FLASH_PREBACKUP_RM_RE.fullmatch(cmd.strip()):
+        raise ValueError(f"Blocked pre-backup unlink command (not whitelisted): {cmd!r}")
+    return _exec_framed_shell(dev, tag, cmd, timeout)
+
 # The only unlink this tool may perform on the persistent flash for the boot
 # chain itself: the preload line and the two bundle files this project wrote.
 # Every path is pinned to a hash that must match on the camera first, so an
@@ -1315,6 +1336,47 @@ def run_session(
                 record["stale_removed"] = removed
                 return
 
+
+            if mode == "clean-tmp-prebackup":
+                # zvc_ctl is the only tool allowed to touch the persistent vfat
+                # partition, so stage it in RAM and verify the upload first.
+                spec = next(s for s, _ in payloads if s.rel_src.endswith("zvc_ctl.elf"))
+                data = next(d for s, d in payloads if s.rel_src.endswith("zvc_ctl.elf"))
+                record["zvc_ctl"] = upload_and_verify_ram_file(camera, spec.camera_dest, data)
+                # Safety gate: nothing may actively read a backup file. A reference
+                # to the base tar is fine, that file is not touched by this mode.
+                for tag_, path_, cmd_ in (
+                    ("autoexec", "/etc/autoexec.sh", "cat /etc/autoexec.sh 2>&1"),
+                    ("zvcboot", "/setting/zvc/zvc-boot.sh", "cat /setting/zvc/zvc-boot.sh 2>&1"),
+                ):
+                    probe = exec_readonly_shell(camera.dev, "cat_" + tag_, cmd_)
+                    body = probe.get("output", "")
+                    record["probe_" + tag_] = body
+                    if ".pre-" in body and "backup" in body:
+                        raise RuntimeError(
+                            path_ + " still references a backup file; refusing to delete"
+                        )
+                    if "a6400-film-boot-v15.tar" in body:
+                        print("[a7c-beta] NOTE: " + path_ + " still references the base tar "
+                              "(the base file is kept by this mode)", flush=True)
+                ls_cmd = "ls -l " + " ".join(PREBACKUP_TMP_PATHS) + " 2>&1"
+                before = exec_readonly_shell(camera.dev, "ls_prebackup", ls_cmd)
+                record["prebackup_ls_before"] = before.get("output", "")
+                print("[a7c-beta] before:\n" + before.get("output", "").strip(), flush=True)
+                removed = []
+                for path in PREBACKUP_TMP_PATHS:
+                    res = exec_flash_prebackup_rm(camera.dev, "rm_prebackup",
+                                                  "/tmp_bt/zvc_ctl rm " + path)
+                    removed.append({"path": path, "exit_code": res["exit_code"],
+                                    "output": res["output"].strip()})
+                    print(f"[a7c-beta] CLEAN {path}: rc={res['exit_code']} "
+                          f"{res['output'].strip()}", flush=True)
+                record["prebackup_removed"] = removed
+                after = exec_readonly_shell(camera.dev, "ls_prebackup_after", ls_cmd)
+                record["prebackup_ls_after"] = after.get("output", "")
+                print("[a7c-beta] after:\n" + after.get("output", "").strip(), flush=True)
+                return
+
             if mode == "remove-v50-chain":
                 record["v50_chain_removed"] = _remove_v50_chain(camera, camera.dev)
                 print(
@@ -1636,6 +1698,7 @@ def main(argv: list[str] | None = None) -> int:
             "inspect-bootchain",
             "pull-color-libs",
             "clean-tmp-stale",
+            "clean-tmp-prebackup",
             "install-v50-chain",
             "remove-v50-chain",
             "enable-boot-hook",
@@ -1650,7 +1713,8 @@ def main(argv: list[str] | None = None) -> int:
             "deploy (pure RAM /tmp_bt), status, "
             "inspect-bootchain (read-only pull of the persistent boot chain), "
             "pull-color-libs (read-only pull of the display libraries for screen-colour RE), "
-            "clean-tmp-stale (remove the three spent one-shot bundles from /tmp), "
+            "clean-tmp-stale (remove the three spent one-shot bundles from /tmp), " 
+            "clean-tmp-prebackup (remove the four retired boot-package backups from /tmp), "
             "install-v50-chain / enable-boot-hook / disable-boot-hook / "
             "remove-v50-chain (PERSISTENT eMMC write, see DEPLOY_FOR_AGENT.md), "
             "install-beep-list / remove-beep-list (experimental custom beep list), "
