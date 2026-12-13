@@ -111,7 +111,7 @@ python -m venv .venv
 - `[a7c-beta] Local manifest PASS: 12 payloads verified, 224048 B (218.8 KiB) <= 256 KiB`
 - `[PASS] Offline payload SHA-256 + Python USB transport check succeeded (no camera touched).`
 
-> **如果 `verify-local` 报 `RuntimeError: Size mismatch for payloads/...`**：这是发布包自身的缺陷（部署器钉的字节数与包里的文件不是同一版），**不是你的操作问题**。请到 <https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0.1> 重新下载 `ram.zip` 并解压到**空目录**再跑（旧 `v5.0` 标签的包有这个问题，已在 v5.0.1 修复）。
+> **如果 `verify-local` 报 `RuntimeError: Size mismatch for payloads/...`**：这是发布包自身的缺陷（部署器钉的字节数与包里的文件不是同一版），**不是你的操作问题**。请到 <https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0> 重新下载 `ram.zip` 并解压到**空目录**再跑（`v5.0` 标签已重新发布修复版，重发之前下载的旧包有这个问题）。
 
 ---
 

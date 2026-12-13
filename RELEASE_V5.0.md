@@ -9,9 +9,9 @@
 
 ---
 
-## 〇、V5.0.1 修复（请务必使用 v5.0.1）
+## 〇、V5.0 重发：修复安装自校验失败
 
-> **`v5.0` 标签的包在 `verify-local` 阶段就会中止，根本装不上。请改用 [`v5.0.1`](https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0.1)。**
+> **本标签已于 2026-12-14 重新发布，包含下述修复。** 如果你手上的 `ram.zip` 是在重发之前下载的，请重新下载并解压到**空目录**再跑 —— 旧包在 `verify-local` 阶段就会中止。
 
 ### 症状
 
@@ -33,7 +33,7 @@ RuntimeError: Size mismatch for payloads/02_mods/LookPicker.mod: got 63044, expe
 
 而 CI 只校验 `MANIFEST.sha256`（它记的是真实文件，所以一直是对的），**没有任何一步把 pin 表和磁盘文件比对**，于是这个坏包一路发到了 Release。
 
-### v5.0.1 改了什么
+### 这一版改了什么
 
 1. **pin 表按磁盘文件重新同步**（`tools/a7c_sync_payload_hashes.py --apply`），`--mode verify-local` 现在 PASS。
 2. **开机链重建**：`a7c-v50.tar` / `a7c-v50-start.sh` / `autoexec.v50.sh` 全部按当前载荷重建（此前 tar 里还是旧件），持久形态装到的也是当前版本。
@@ -304,5 +304,5 @@ python a7c_pack_lut_bundle.py inspect pack.bin
 
 > 基于上游项目：[sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)（非商业开源）
 > V5.0 分支地址：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/tree/v5.0>
-> Release 下载：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0.1>
+> Release 下载：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0>
 > 许可证：PolyForm Noncommercial 1.0.0（严禁商业用途，保留原作者署名）
