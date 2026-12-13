@@ -1,13 +1,13 @@
-name: Release SD-Boot Bundle
+name: Release V5.0 Bundle
 
 on:
   push:
     tags:
-      - 'v*'
+      - 'v5.*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish (e.g. v0.3.0)'
+        description: 'Release tag to publish (e.g. v5.0.0)'
         required: true
 
 permissions:
@@ -23,286 +23,78 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify v0.3-sd-boot payload checksums and synced docs
+      - name: Verify payload checksums and synced docs
         run: |
           set -euo pipefail
+          (cd release/beta-stage1-ram && sha256sum -c MANIFEST.sha256)
           (cd release/v0.3-sd-boot && sha256sum -c MANIFEST.sha256)
-          echo "cb01b0365fe550f776161b5c57c140f173916a4b2cb8d975db6436a92ca48931  experimental/soft_skin_menu_fw200/SoftSkinMenu.mod" | sha256sum -c -
-          cmp -s DEPLOY_FOR_AGENT.md release/v0.3-sd-boot/DEPLOY_FOR_AGENT.md
+          (cd release/v5.0-payload && sha256sum -c MANIFEST.sha256)
+          echo 'cb01b0365fe550f776161b5c57c140f173916a4b2cb8d975db6436a92ca48931  experimental/soft_skin_menu_fw200/SoftSkinMenu.mod' | sha256sum -c -
+          cmp -s DEPLOY_FOR_AGENT.md release/beta-stage1-ram/DEPLOY_FOR_AGENT.md
           cmp -s docs/MANUAL_INSTALL.md release/v0.3-sd-boot/MANUAL_INSTALL.md
 
-      - name: Build deterministic release ZIP and SHA256SUMS.txt
+      - name: Build deterministic release ZIPs and SHA256SUMS.txt
         run: |
           set -euo pipefail
-          ZIP_NAME="a7c-open-plugin-${RELEASE_TAG}-sd-boot.zip"
-          MODS_ONLY_ZIP_NAME="a7c-open-plugin-${RELEASE_TAG}-new-mods-only.zip"
-          OPTIONAL_SOFT_SKIN_ZIP_NAME="a7c-open-plugin-${RELEASE_TAG}-optional-soft-skin.zip"
-          mkdir -p dist
           python3 - <<'PY'
           import os, zipfile
           from pathlib import Path
 
-          tag = os.environ["RELEASE_TAG"]
-          src = Path("release/v0.3-sd-boot")
-          out = Path("dist") / f"a7c-open-plugin-{tag}-sd-boot.zip"
-          with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-              for p in sorted(src.rglob("*")):
-                  if p.is_dir():
+          tag = os.environ['RELEASE_TAG']
+          root = Path('.')
+          SKIP_DIRS = {'__pycache__', '.venv', 'beta_logs', 'bootchain_dumps', 'sd_boot_logs', '.git'}
+          STAMP = (1980, 1, 1, 0, 0, 0)
+
+          def put(zf, arc, data):
+              info = zipfile.ZipInfo(arc, date_time=STAMP)
+              info.compress_type = zipfile.ZIP_DEFLATED
+              info.external_attr = 0o644 << 16
+              zf.writestr(info, data)
+
+          def add_tree(zf, src, prefix):
+              for p in sorted(src.rglob('*')):
+                  if not p.is_file():
                       continue
-                  if "__pycache__" in p.parts or "sd_boot_logs" in p.parts or ".venv" in p.parts:
+                  if any(part in SKIP_DIRS for part in p.parts):
                       continue
                   rel = p.relative_to(src).as_posix()
-                  zf.write(p, arcname=f"v0.3-sd-boot/{rel}")
-          print(f"Built {out} ({out.stat().st_size} bytes)")
+                  put(zf, prefix + '/' + rel, p.read_bytes())
 
-          mods_only_out = Path("dist") / f"a7c-open-plugin-{tag}-new-mods-only.zip"
-          with zipfile.ZipFile(mods_only_out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-              for mod_name in ("AspectCrop.mod", "ShutterSound.mod", "ScreenCal.mod"):
-                  zf.write(src / "sd_card_files" / "mods" / mod_name, arcname=f"mods/{mod_name}")
-          print(f"Built {mods_only_out} ({mods_only_out.stat().st_size} bytes)")
+          def add_file(zf, src, arc):
+              put(zf, arc, Path(src).read_bytes())
 
-          soft_skin_dir = Path("experimental/soft_skin_menu_fw200")
-          soft_skin_out = Path("dist") / f"a7c-open-plugin-{tag}-optional-soft-skin.zip"
-          with zipfile.ZipFile(soft_skin_out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-              zf.write(soft_skin_dir / "SoftSkinMenu.mod", arcname="mods/SoftSkinMenu.mod")
-              zf.write(soft_skin_dir / "README.md", arcname="README_SoftSkinMenu.md")
-          print(f"Built {soft_skin_out} ({soft_skin_out.stat().st_size} bytes)")
+          dist = root / 'dist'
+          dist.mkdir(exist_ok=True)
+
+          def build(name, src, prefix, extra):
+              out = dist / name
+              with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+                  add_tree(zf, root / src, prefix)
+                  add_file(zf, root / 'RELEASE_V5.0.md', prefix + '/RELEASE_V5.0.md')
+                  for e in extra:
+                      add_file(zf, root / e[0], e[1])
+              print('built %s (%d bytes)' % (out, out.stat().st_size))
+
+          build('a7c-open-plugin-' + tag + '-ram.zip', 'release/beta-stage1-ram', 'beta-stage1-ram', [])
+          build('a7c-open-plugin-' + tag + '-sd-boot.zip', 'release/v0.3-sd-boot', 'v0.3-sd-boot', [])
+          build('a7c-open-plugin-' + tag + '-card-overlay.zip', 'release/v5.0-payload', 'v5.0-payload', [])
+          build('a7c-open-plugin-' + tag + '-optional-soft-skin.zip', 'experimental/soft_skin_menu_fw200', 'optional-soft-skin', [
+              ('experimental/soft_skin_menu_fw200/SoftSkinMenu.mod', 'mods/SoftSkinMenu.mod'),
+          ])
           PY
-          (cd dist && sha256sum "${ZIP_NAME}" "${MODS_ONLY_ZIP_NAME}" "${OPTIONAL_SOFT_SKIN_ZIP_NAME}" > SHA256SUMS.txt)
+          (cd dist && sha256sum *.zip > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
       - name: Publish GitHub Release
         run: |
           set -euo pipefail
-          ZIP_NAME="a7c-open-plugin-${RELEASE_TAG}-sd-boot.zip"
-          MODS_ONLY_ZIP_NAME="a7c-open-plugin-${RELEASE_TAG}-new-mods-only.zip"
-          OPTIONAL_SOFT_SKIN_ZIP_NAME="a7c-open-plugin-${RELEASE_TAG}-optional-soft-skin.zip"
-
-          python3 - <<'PY'
-          import os, textwrap
-          from pathlib import Path
-          tag = os.environ["RELEASE_TAG"]
-          notes = textwrap.dedent(f"""\
-          **简体中文** | [English](#english-release-notes) | [English README](https://github.com/waisiwei17/sony-a7c-open-plugin/blob/main/README_EN.md)
-
-          ---
-
-          # Sony α7C (ILCE-7C FW 2.00) SD 卡自启与功能扩展版（{tag}）
-
-          > **唯一锁定目标**：**Sony α7C 一代（`ILCE-7C`）+ 原厂固件 `Ver. 2.00`**（`/version.txt == 39119_05.2021111501`）
-          > **零系统分区改动**：不改 `/usr`、不改休眠分区、不刷固件；全部引导部署与卸载脚本均明文开源可审计，随时支持 SD 卡 `A7C_OFF` 临时跳过或 `--mode uninstall` 一键彻底还原。
-          > **已安装 `v0.3.x` / `v0.4.0` 的老用户无需连电脑 / 无需重装底座**：直接下载下方精简包 **`a7c-open-plugin-{tag}-new-mods-only.zip`**（含全部阶段 3 三款插件：`ScreenCal.mod` v2.1、`AspectCrop.mod` v1.0、`ShutterSound.mod` v2.1），拷入 SD 卡 `SD:/mods/` 后拔电池冷启动一次即可！
-
-          ---
-
-          ## ✨ {tag} 本版核心更新
-
-          ### 📋 全量 `.mod` 插件文件名与功能对照表
-
-          | 插件文件名 | 版本 / 体积 | 核心功能简介 | 包含方式 / 引入版本 |
-          | --- | --- | --- | --- |
-          | `MenuTouchFull.mod` | `v3.2` (`5.0 KiB`) | 原生菜单全触屏（含 1,500+ 二级弹窗与 `Fn` 12 宫格触控） | 默认预装（`v0.1+`） |
-          | `LookPicker.mod` | `v2.2.3` (`61.6 KiB`) | 机内实时创意外观与胶片模拟（内置 α7C 专属校色 18 档 + 6 轴微调 + `/ZVC/` 热导入，配套 `a7c_extra_11.bin`） | 默认预装（`v0.1+`，`v0.3.0` 重调） |
-          | `AspectCrop.mod` | `v1.0` (`23.8 KiB`) | 构图遮罩与机内无损 JPEG 裁切（9 档自定义画幅含 `65:24` XPan，裁切输出至 `SD:/CROP/`） | 默认预装（`v0.4.0` 新增） |
-          | `ShutterSound.mod` | `v2.1` (`13.4 KiB`) | 自定义电子快门音（3 档内置音色 + 4 档不变调音量 + SD `/SOUNDS/*.bin`，配套 `a7c_sound_studio.html`） | 默认预装（`v0.4.0` 新增） |
-          | `ScreenCal.mod` | `v2.1` (`13.7 KiB`) | **硬件屏幕校色**（1+4 开箱预设 + 4 轴微调 + 取景/回放半透明侧栏 + LCD/EVF 自动分离，绝不影响直出照片色彩） | 默认预装（**`{tag}` 新增**） |
-          | `SoftSkinMenu.mod` | 社区 PR #5 (`288 B`) | 解锁相机设置 1 第 `14/14` 页原厂「柔肤效果」菜单（仅对静态拍照 JPEG 生效，移除前须先设回「关」） | **可选实验**（独立 `optional-soft-skin.zip`，不默认打入） |
-
-          ### 1. 新增 `ScreenCal.mod` v2.1（屏幕校色 — 实时硬件级 LCD 偏色校准）
-          - **解决 α7C 背屏偏黄偏绿痛点**：纯内存实时控制机内显示管线（3×3 矩阵 + 11-bit 1-D LUT），**绝不修改 `/setting/Backup.bin`，绝不改变直出 JPG / RAW 成片色彩**，拔电池冷启动即可恢复原厂；
-          - **1+4 开箱可用预设 + 4 轴微调**：内置 `00 原厂默认`、`01 标准自然`（首开默认，有效中和偏黄偏绿）、`02 苹果通透`（中性正白 + 通透微反差，贴近手机观感）、`03 人像微暖`、`04 户外强光` 5 档预设，支持 `冷暖`、`绿品`、`饱和`、`反差` 4 项精细微调，并自带 `[原屏 A/B]` 一键对比与 `[重置]`；
-          - **极简低饱和半透明侧栏 + 取景/回放通用**：左侧约 62% 画面完全无遮挡；支持在**实时取景**与**相册回放看图**状态下调出校准边看边调（`上/下` 或后拨轮实时切换预设、`左/右` 调微调、`OK` 确认收起并保留效果），再次从 `Mods` 点击 1-click 秒开并同步显示当前档位；
-          - **LCD / EVF 自动分离**：默认 `仅背屏` 生效，眼睛凑近取景器（EVF）时自动还原原厂色彩，移开即恢复校准，也支持一键切换为 `同步EVF`。
-
-          ### 2. 包含 `AspectCrop.mod` v1.0（构图遮罩 + 机内无损 JPEG 裁切）
-          - **9 档自定义构图比例**：内置 `17:6`、`65:24`（哈苏 XPan，默认）、`2.39:1`、`2.35:1`、`21:9`、`7:6`、`5:4`、`4:5`、`9:16`（已剔除机身自带 `3:2/4:3/16:9/1:1`），支持 `45% / 70% / 全黑 / 仅线框` 4 种遮幅样式、`无 / 构图框 / 三分线` 3 种辅助线与 `去底栏 / 全屏` 2 种显示区域；
-          - **取景联动与零残留**：开启遮罩时纯内存自动隐藏索尼原生九宫格（关闭自动还原，绝不修改 `Backup.bin`）；进入菜单、`Fn` 或回放时自动隐藏，退出自动恢复；完整自适应 EVF 与 LCD；
-          - **触控 + 物理按键协同**：侧栏打开时方向键上下、后拨轮切比例，OK 确认收起，MENU 关闭；面板收起后按键 100% 交还相机原厂功能；
-          - **SD 卡目录要求与无损裁切输出位置**：仅使用取景构图遮罩**无需**额外建目录；**如需开启机内无损 JPEG 裁切（`自动裁切` 或 `[裁最新]`），请先在 SD 卡根目录手动新建一个全大写的空文件夹 `CROP`（即 `SD:/CROP/`）**。插件会以频域 MCU 级无损方式将裁切后 JPG 写入 **`SD:/CROP/`**，并更新 EXIF 宽高与清除未裁缩略图；**绝不修改 `DCIM/` 原图、`.ARW` 或相机照片库**（裁切成品请用电脑/手机读卡器查看，不会出现在相机回放相册里）；
-          - **为什么机内裁切需要几秒到十余秒（并非相机卡死）**：α7C 的嵌入式 ARM Cortex-A5 处理器没有开放给插件调用的硬件 JPEG 裁切加速器，因此必须由 CPU 对 24MP 原图做**纯软件频域位流无损重组**并写回 SD 卡；为确保取景界面流畅不掉帧、避免触发异常重启，插件**故意采用后台低负载分片限速（每帧最多约 8 ms CPU 时间片）**，且开启「`自动裁切`」时拍完后会先等待约 1–2 秒确认原图完全落盘再启动裁切。因此单张照片通常耗时 **数秒至十余秒**：**屏幕左上角会持续显示百分比进度（`无损裁切 XX%` / `裁切中 XX%`），完成后提示 `已存 CROP/DSCxxxxx.JPG`，属于正常后台处理，请勿误以为卡死！** 处理期间请勿关机/拔电池/拔卡；建议使用 U3/V30 及以上高速 SD 卡，连拍时建议关闭「自动裁切」改用「`[裁最新]`」。
-
-          ### 3. 包含 `ShutterSound.mod` v2.1 + 离线快门音效转换工坊
-          - **自定义电子快门音**：内置「原厂默认 / 机械咔嚓 / 轻快点按」3 种明显区分音色，并自动扫描 SD 卡 `SD:/SOUNDS/*.bin` 显示真实文件名；
-          - **灰黑白极简悬浮卡交互**：精简为 `模块开关`、`快门音效`、`音效音量`（25/50/75/100% Sony SDS ADPCM 无损移位线性缩放，调音量不变调）、`防抖间隔`（25–300 ms）4 行；`◀▶`/拨盘静默切换，按 `OK` 或点触音效/音量行即时试听，按 `MENU` 或点卡片外退出；
-          - **随包离线转换工坊（`a7c_sound_studio.html`）**：零上传浏览器本地将 MP3/WAV/M4A/OGG/FLAC 转换为相机原生 **Sony 24 kHz SDS ADPCM `.bin`**（包含在下方完整包 `a7c-open-plugin-{tag}-sd-boot.zip` 内）。
-
-          ### 4. 五模块共存 + α7C 专属校色对比（含 11 档扩展滤镜包）
-          - 预装 5 枚互不冲突 `.mod`（共 `117.5 KiB`，远低于 `600 KiB` 上限）：`MenuTouchFull` v3.2、`LookPicker` v2.2.3（内置 18 档专属校色 + 扩展包 `a7c_extra_11.bin` + 6 轴微调）、`AspectCrop` v1.0、`ShutterSound` v2.1、`ScreenCal` v2.1。
-
-          - **01–08 索尼创意外观（ST / PT / NT / FL / FL2 / FL3 / IN / SH）**
-            ![01-08 索尼创意外观对比](https://raw.githubusercontent.com/waisiwei17/sony-a7c-open-plugin/main/docs/assets/color_compare_01_08_sony.jpg)
-          - **09–16 富士胶片模拟（ClassicChrome / ClassicNeg / NostalgicNeg / Astia / Velvia / ProNegHi / ProNegStd / Provia）**
-            ![09-16 富士胶片模拟对比](https://raw.githubusercontent.com/waisiwei17/sony-a7c-open-plugin/main/docs/assets/color_compare_09_16_fuji.jpg)
-          - **17–18 理光胶片风格（GR_Positive / GR_Negative）**
-            ![17-18 理光胶片对比](https://raw.githubusercontent.com/waisiwei17/sony-a7c-open-plugin/main/docs/assets/color_compare_17_18_ricoh.jpg)
-
-          ---
-
-          ## 🚀 快速安装 / 升级
-
-          ### 📦 发行页下载包速选（按你的当前版本选择）
-
-          | 下载附件文件名 | 适用人群与用途 |
-          | --- | --- |
-          | **`a7c-open-plugin-{tag}-new-mods-only.zip`** | ✅ **已装 `v0.3.x` / `v0.4.0` 的老用户免连电脑快速升级包**：仅含阶段 3 新增 `.mod`（`ScreenCal.mod`、`AspectCrop.mod`、`ShutterSound.mod`），直接拷入 `SD:/mods/` 拔电池冷启动即可 |
-          | **`a7c-open-plugin-{tag}-sd-boot.zip`** | 🆕 **全新用户 & `v0.1.x` / `v0.2.x` 纯 RAM 用户完整升级包**：含机身引导壳、全部 5 枚 `.mod`、`a7c_extra_11.bin` 扩展包及 `a7c_sound_studio.html`（`v0.2.x` 老用户免重装 Zadig 驱动，直接跑 `prepare-sd` + `install` 升级为脱机自启） |
-          | **`a7c-open-plugin-{tag}-optional-soft-skin.zip`** | 🧩 **可选社区实验插件（不默认安装）**：含 PR #5 `SoftSkinMenu.mod`（柔肤菜单解锁）与说明，按需单独下载拷入 `SD:/mods/` |
-
-          ### ✅ 已安装过 `v0.3.x` / `v0.4.0` 的老用户（最简单，免连 USB 电脑）
-          1. **下载精简升级包**：在页面下方附件下载 **`a7c-open-plugin-{tag}-new-mods-only.zip`**（包含阶段 3 全部 3 款新插件：`ScreenCal.mod`、`AspectCrop.mod`、`ShutterSound.mod`；`v0.4.0` 用户可直接覆写或仅拷入 `ScreenCal.mod`；如果需要离线快门音转换网页 `a7c_sound_studio.html`，可下载完整包 `a7c-open-plugin-{tag}-sd-boot.zip`）。
-          2. **拷贝新插件到 SD 卡**：相机**关机**后取出 SD 卡插进读卡器（切勿开机热拔插），解压压缩包，把 `mods/*.mod` 复制覆盖到 SD 卡已有目录 **`SD:/mods/`** 中，与原有的 `MenuTouchFull.mod`、`LookPicker.mod` 放在一起（原有 `/ZVC/` 滤镜无需改动）。
-          3. **按需提前新建 SD 卡功能文件夹**：
-             - 如需使用 **`AspectCrop` 机内无损 JPEG 裁切**，请在 SD 卡根目录新建空文件夹 **`CROP`**（全大写：`SD:/CROP/`）；
-             - 如需给 **`ShutterSound` 放入自定义快门音 `.bin`**，请在 SD 卡根目录新建空文件夹 **`SOUNDS`**（全大写：`SD:/SOUNDS/`）。
-          4. **插卡 + 拔电池冷启动一次生效**：安全弹出 SD 卡插回相机 → **拔出电池静置 30 秒以上再装回** → 开机后等待约 **10–20 秒**，按 `MENU` 切到第 7 页 `Mods`，即可看到新增的 **`屏幕校色`**（`ScreenCal`）以及 `Aspect Crop` / `快门音效`！
-
-          ### 🆕 全新用户 / 其它旧版用户
-          1. 下载下方完整包 **`a7c-open-plugin-{tag}-sd-boot.zip`** 并解压（可对照 `SHA256SUMS.txt` 校验；Windows 用户可直接双击 `install_windows.bat` 或让 AI Agent 阅读 `DEPLOY_FOR_AGENT.md`），详细步骤见 `docs/UPGRADE_AND_FAQ.md`：
-          2. 对照自身情况操作：
-             - **全新用户**：`prepare-sd` 写卡（含 `mods/` 与 `ZVC/`，如需机内裁切请再在卡根目录建 `CROP` 文件夹）→ 蓝牙开 / 飞行模式关 → 两阶段 Zadig 驱动 → 运行一次 `install` → 拔电池冷启 30 秒；
-             - **`v0.1.x` / `v0.2.x` 纯 RAM 用户**：免重装驱动！拔电池清旧内存 → `prepare-sd`（自动保留原 `/ZVC/`）→ `install` → 拔电池冷启 30 秒；
-             - **⚠️ 装过其它第三方持久自启版的用户**：**务必先按原项目方法彻底卸载并拔电池冷启回原厂**再安装（脚本会自动拦截未知钩子，防止冲突）。
-
-          ---
-
-          ### 🧩 可选社区实验插件（不默认安装，按需单独下载）
-          - **`SoftSkinMenu.mod`（α7C FW `2.00` 柔肤菜单解锁，社区 PR #5 `@reproducepark` 贡献）**：
-            - **按需选装**：该插件**未打包**在上方默认 `sd-boot.zip` 与 `new-mods-only.zip` 中；如需试用，请从下方附件最底部单独下载 **`a7c-open-plugin-{tag}-optional-soft-skin.zip`**，解压后将 `mods/SoftSkinMenu.mod` 拷入 `SD:/mods/` 并**拔电池冷启动**（详见 [SoftSkinMenu 说明与源码](https://github.com/waisiwei17/sony-a7c-open-plugin/blob/main/experimental/soft_skin_menu_fw200/README.md)）；
-            - **效果与注意点**：纯内存解锁相机设置 1 第 `14/14` 页的原厂「柔肤效果」入口，**仅对静态拍照 JPEG 生效（实时取景与录像预览无变化）**；① 在 `Mods` 开启后请**先按 `MENU` 退回取景再重开一次 `MENU`** 才会正常显示；② **禁用或移除本插件前务必先在菜单里将柔肤设回「关」**（原厂会把柔肤等级写入机身设置，隐藏菜单不会自动关闭柔肤）。
-
-          ---
-
-          ## ⚖️ 非商用、发布说明与致谢
-          - 当前 SD 卡底座与专属校色仍在持续维护与打磨边界问题，本阶段免费提供预编译升级包及完全明文开源的部署/卸载脚本与 LUT 打包工具，后续稳定版本再逐步开放底层源码。
-          - 依据 **PolyForm Noncommercial License 1.0.0**（见 `LICENSE` 与 `NOTICE`）发布，**严禁任何商业用途、去署名再分发或倒卖**；诚挚致谢全部上游开源项目（详见 `THIRD_PARTY_NOTICES.md`）。
-
-          ## 💬 反馈问题、Bug 与讨论组
-          - **GitHub Issues（推荐）**：[提交问题或功能建议](https://github.com/waisiwei17/sony-a7c-open-plugin/issues)
-          - **作者微信号**：`wxid_otx86wdj4kxe22`（添加请备注 `a7c`）
-          - **微信讨论组（`a7c-open-plugin`）**：
-
-          <img src="https://raw.githubusercontent.com/waisiwei17/sony-a7c-open-plugin/main/docs/assets/wechat_group_qr.jpg" width="240" alt="微信讨论组 a7c-open-plugin" />
-
-          > 提示：微信群二维码通常 7 天更新一次；若扫码提示过期，请先添加微信号 `wxid_otx86wdj4kxe22`（备注 `a7c`）或在 GitHub Issues 留言。
-
-          ---
-
-          <a id="english-release-notes"></a>
-
-          [简体中文](#top) | **English** | [English README](https://github.com/waisiwei17/sony-a7c-open-plugin/blob/main/README_EN.md)
-
-          # Sony α7C (ILCE-7C FW 2.00) SD-Boot & Feature Expansion ({tag})
-
-          > **Target Lock**: **Sony α7C Mark I (`ILCE-7C`) + Stock Firmware `Ver. 2.00` ONLY** (`/version.txt == 39119_05.2021111501`)
-          > **Zero Firmware Partition Writes**: Never touches `/usr`, hibernation, or firmware partitions. All deployment, SD prep, conflict-check, and uninstall scripts are 100% open-source and auditable; use SD root empty `A7C_OFF` to bypass temporarily or `--mode uninstall` to remove completely.
-          > **Existing `v0.3.x` / `v0.4.0` Users — Zero USB Needed**: Download **`a7c-open-plugin-{tag}-new-mods-only.zip`** below (includes all 3 Stage-3 `.mod` files: `ScreenCal.mod` v2.1, `AspectCrop.mod` v1.0, `ShutterSound.mod` v2.1), copy them into `SD:/mods/`, and battery-pull cold boot once!
-
-          ---
-
-          ## ✨ What's New in {tag}
-
-          ### 📋 Complete `.mod` Filename & Feature Reference
-
-          | Plugin Filename | Version / Size | Core Feature Summary | Packaging / Introduced |
-          | --- | --- | --- | --- |
-          | `MenuTouchFull.mod` | `v3.2` (`5.0 KiB`) | Full touch support for stock menus, 1,500+ inline popups, and the 12-cell `Fn` grid | Bundled (`v0.1+`) |
-          | `LookPicker.mod` | `v2.2.3` (`61.6 KiB`) | Real-time Creative Looks & film simulations (18 α7C-calibrated looks + 6-axis tuning + SD `/ZVC/` hot-import, paired with `a7c_extra_11.bin`) | Bundled (`v0.1+`, re-tuned in `v0.3.0`) |
-          | `AspectCrop.mod` | `v1.0` (`23.8 KiB`) | Live-View framing masks (9 custom ratios incl. `65:24` XPan) + lossless MCU JPEG cropping to `SD:/CROP/` | Bundled (`v0.4.0`) |
-          | `ShutterSound.mod` | `v2.1` (`13.4 KiB`) | Custom electronic shutter sounds (3 built-in + pitch-preserving volume + SD `/SOUNDS/*.bin`, paired with `a7c_sound_studio.html`) | Bundled (`v0.4.0`) |
-          | `ScreenCal.mod` | `v2.1` (`13.7 KiB`) | **Hardware LCD Color Calibration** (1+4 presets + 4-axis tuning + translucent rail in Live View & Playback + auto LCD/EVF separation; zero effect on captured JPG/RAW) | Bundled (**NEW in `{tag}`**) |
-          | `SoftSkinMenu.mod` | Community PR #5 (`288 B`) | Unlocks hidden stock Soft Skin Effect menu at Camera Settings 1 (14/14) for still JPEGs (set back to Off before removing) | **Optional standalone** (`optional-soft-skin.zip`, not bundled by default) |
-
-          ### 1. New `ScreenCal.mod` v2.1 (Hardware Real-Time Display Calibration)
-          - **Fixes α7C Yellow/Green Rear LCD Cast in Pure RAM**: Adjusts the camera's display hardware pipeline (3×3 matrix + 11-bit 1-D LUT) purely in RAM — **never touches `/setting/Backup.bin` and never alters captured JPG/RAW image colors**; a battery pull restores 100% stock display;
-          - **1+4 Out-of-the-Box Presets + 4-Axis Fine Tuning**: Includes `00 原厂默认` (Stock), `01 标准自然` (applied on first open to neutralize green/yellow cast), `02 苹果通透` (neutral white + crisp contrast), `03 人像微暖` (warm skin tones), and `04 户外强光` (daylight shadow lift), plus `Warmth`, `Tint`, `Saturation`, and `Contrast` tuning, one-tap `[Original A/B]` compare, and `[Reset]`;
-          - **Minimalist Translucent Rail (Live View & Playback)**: Leaves ~62% of the frame clear on the left; works in both **Live View** and **Photo Playback** (`UP`/`DOWN` or rear dial switches presets live, `LEFT`/`RIGHT` adjusts tuning, `OK` confirms & closes while keeping calibration active, and 1-click reopens from `Mods` with status readout);
-          - **Auto LCD / EVF Separation**: Calibrates the rear LCD only by default and restores stock EVF rendering automatically when your eye approaches the viewfinder (also supports toggling `同步EVF`).
-
-          ### 2. Includes `AspectCrop.mod` v1.0 (Framing Masks + Lossless JPEG Cropping)
-          - **9 Custom Framing Ratios**: `17:6`, `65:24` (Hasselblad XPan, default), `2.39:1`, `2.35:1`, `21:9`, `7:6`, `5:4`, `4:5`, `9:16` (omitting Sony's built-in `3:2/4:3/16:9/1:1`), with 4 dimming styles, 3 guide modes (`None / Frame / Rule of Thirds`), and 2 view areas (`Above Footer / Fullscreen`);
-          - **Smart Live-View & EVF/LCD Integration**: Suppresses Sony's native grid line in pure RAM while active (restores cleanly on off, zero `Backup.bin` writes), auto-hides in Menu / Fn / Playback, and adapts cleanly between EVF and rear LCD;
-          - **Touch + D-Pad/Wheel Control**: UP/DOWN or rear wheel switches ratios, CENTER/OK confirms & closes rail, MENU closes while open; 100% transparent to Sony controls when closed;
-          - **SD Folder Requirement & Lossless Output**: Using framing masks only requires no extra folder. **To use in-camera lossless JPEG cropping (`Auto Crop` or `[Crop Latest]`), create an empty uppercase folder named `CROP` in the SD card root (`SD:/CROP/`) beforehand.** Cropped JPEGs (lossless frequency-domain MCU crop, updated EXIF dimensions, untouched `DCIM/`, `.ARW`, and `AVF_INFO`) are saved to `SD:/CROP/` (view via card reader; not shown in camera Playback by design);
-          - **Why In-Camera Cropping Takes Several to ~15 Seconds (Not Frozen!)**: The α7C's embedded ARM Cortex-A5 CPU has no plugin-accessible hardware JPEG cropper, so the plugin performs pure-software lossless MCU bitstream re-packing of 24MP originals. To keep Live-View smooth and prevent watchdog resets, it **deliberately throttles itself into ~8 ms background slices per UI frame** (and `Auto Crop` waits ~1–2s after capture so Sony finishes flushing the original JPG). Watch the **top-left progress badge (`无损裁切 XX%` / `裁切中 XX%` → `已存 CROP/DSCxxxxx.JPG`)** — this is normal background work, **not a freeze**. Do not power off or pull battery/card while cropping; use a U3/V30+ SD card and disable `Auto Crop` during continuous burst shooting.
-
-          ### 3. Includes `ShutterSound.mod` v2.1 + Offline Browser Sound Studio
-          - **Custom Electronic Shutter Sounds**: Includes 3 distinctly voiced built-in profiles (Stock / Mechanical Ka-Sha / Crisp Tap) plus custom `.bin` files placed in **`SD:/SOUNDS/`** with real filenames shown in UI;
-          - **Minimalist Monochrome Card**: Compact gray/black/white 4-row card (`Enable`, `Sound`, `Volume`, `Debounce`); `◀▶`/wheel switches silently, `OK` (or tap Sound/Volume) auditions immediately, with pitch-preserving linear Sony 24 kHz SDS ADPCM 25/50/75/100% scaling;
-          - **Bundled `a7c_sound_studio.html`**: Zero-upload browser converter turning MP3/WAV/M4A/OGG/FLAC into **Sony 24 kHz SDS ADPCM `.bin`** (included inside `a7c-open-plugin-{tag}-sd-boot.zip`).
-
-          ### 4. Complete 5-Mod Suite + α7C-Dedicated Color Optimization
-          - Bundles 5 conflict-free mods (`117.5 KiB` total in `/mods/`): `MenuTouchFull` v3.2, `LookPicker` v2.2.3 (18 calibrated looks + `a7c_extra_11.bin` 11-look pack + 6-axis tuning), `AspectCrop` v1.0, `ShutterSound` v2.1, and `ScreenCal` v2.1.
-
-          - **Slots 01–08 — Sony Creative Looks (`ST / PT / NT / FL / FL2 / FL3 / IN / SH`)**
-            ![01-08 Sony Creative Looks](https://raw.githubusercontent.com/waisiwei17/sony-a7c-open-plugin/main/docs/assets/color_compare_01_08_sony.jpg)
-          - **Slots 09–16 — Fujifilm Simulations (`ClassicChrome / ClassicNeg / NostalgicNeg / Astia / Velvia / ProNegHi / ProNegStd / Provia`)**
-            ![09-16 Fujifilm Simulations](https://raw.githubusercontent.com/waisiwei17/sony-a7c-open-plugin/main/docs/assets/color_compare_09_16_fuji.jpg)
-          - **Slots 17–18 — Ricoh GR Profiles (`GR_Positive / GR_Negative`)**
-            ![17-18 Ricoh GR](https://raw.githubusercontent.com/waisiwei17/sony-a7c-open-plugin/main/docs/assets/color_compare_17_18_ricoh.jpg)
-
-          ---
-
-          ## 🚀 Quick Upgrade Guide
-
-          ### 📦 Which Release ZIP Should I Download?
-
-          | Release Asset | Who Should Download It |
-          | --- | --- |
-          | **`a7c-open-plugin-{tag}-new-mods-only.zip`** | ✅ **Existing `v0.3.x` / `v0.4.0` SD-boot users (fastest zero-USB upgrade)**: contains the 3 Stage-3 `.mod` files (`ScreenCal.mod`, `AspectCrop.mod`, `ShutterSound.mod`) — copy to `SD:/mods/` and battery-pull cold boot |
-          | **`a7c-open-plugin-{tag}-sd-boot.zip`** | 🆕 **Brand-new & existing `v0.1.x` / `v0.2.x` pure-RAM users**: full bundle with boot shell, all 5 `.mod` plugins, `a7c_extra_11.bin`, and `a7c_sound_studio.html` (`v0.2.x` users keep existing Zadig drivers and run `prepare-sd` + `install`) |
-          | **`a7c-open-plugin-{tag}-optional-soft-skin.zip`** | 🧩 **Optional community mod (not bundled by default)**: contains PR #5 `SoftSkinMenu.mod` (Soft Skin Effect menu unlock) and notes |
-
-          ### ✅ Existing `v0.3.x` / `v0.4.0` SD-Boot Users (Simplest — No USB / PC Driver Needed)
-          1. **Download the Stage-3 mods upgrade ZIP**: grab **`a7c-open-plugin-{tag}-new-mods-only.zip`** attached below (contains `ScreenCal.mod`, `AspectCrop.mod`, and `ShutterSound.mod`; download `a7c-open-plugin-{tag}-sd-boot.zip` if you also want the offline `a7c_sound_studio.html` audio converter).
-          2. **Copy the new `.mod` files to SD**: power **OFF** the camera, remove the SD card into a card reader (never hot-swap while powered on), and copy `mods/*.mod` into **`SD:/mods/`** alongside your existing `MenuTouchFull.mod` and `LookPicker.mod` (keep your `/ZVC/` looks untouched).
-          3. **Create optional SD root folders if needed**:
-             - Create empty **`SD:/CROP/`** (uppercase) if you want to use `AspectCrop` in-camera lossless JPEG cropping;
-             - Create empty **`SD:/SOUNDS/`** (uppercase) if you want to add custom `ShutterSound` `.bin` files.
-          4. **Battery-pull cold boot once**: insert the SD card → remove the battery for **`>= 30s`** and reinsert → power ON, wait **10–20s**, and press `MENU` to open tab 7 (`Mods`) where **`屏幕校色`** (`ScreenCal`), `Aspect Crop`, and `Shutter Sound` will now appear!
-
-          ### 🆕 Brand-New & Other Legacy Users
-          1. Download the full bundle **`a7c-open-plugin-{tag}-sd-boot.zip`** below and verify with `SHA256SUMS.txt` (`install_windows.bat` or `DEPLOY_FOR_AGENT.md`).
-          2. Choose your path (`docs/UPGRADE_AND_FAQ.md`):
-             - **New users**: run `--mode prepare-sd` (create `SD:/CROP/` as well if using lossless crop) → Bluetooth ON & Airplane Mode OFF → bind two-stage Zadig `libusb-win32` (`054C:0D29` & `054C:0336`) → `--mode install --confirm-install` → battery pull `>= 30s`;
-             - **Existing `v0.1.x` / `v0.2.x` pure-RAM users**: pull battery `>= 30s` → `--mode prepare-sd` → `--mode install --confirm-install`;
-             - **⚠️ Third-party persistent mod users**: **uninstall the other mod and cold-boot to stock first** (exit code `3`).
-
-          ---
-
-          ### 🧩 Optional Community Experimental Mod (Not Bundled by Default)
-          - **`SoftSkinMenu.mod` (α7C FW `2.00` Soft Skin Menu Unlock — contributed by `@reproducepark`, PR #5)**:
-            - **Standalone optional download**: **Not** included in `sd-boot.zip` or `new-mods-only.zip`. If you want to try it, download **`a7c-open-plugin-{tag}-optional-soft-skin.zip`** from the Assets section below, copy `mods/SoftSkinMenu.mod` into `SD:/mods/`, and **battery-pull cold boot** (see [source & notes](https://github.com/waisiwei17/sony-a7c-open-plugin/blob/main/experimental/soft_skin_menu_fw200/README.md));
-            - **Behavior & precautions**: Exposes Sony's hidden **Soft Skin Effect** item at Camera Settings 1 (14/14) in RAM; **affects captured still JPEGs only (no effect observed in live view or movie preview)**. (1) After enabling in `Mods`, **press `MENU` to exit and press `MENU` again to reopen** so row 4 initializes properly; (2) **always set Soft Skin Effect back to `Off` in the menu before disabling/removing this mod**, as removing the mod only hides the menu item and does not reset Sony's saved setting.
-
-          ---
-
-          ## ⚖️ License & Release Note
-          - The SD-boot core and α7C color calibration internals are still under active testing and maintenance; precompiled packages and fully open-source installer/uninstaller & `.cube` tools are provided free first, with underlying source code to be gradually published in future stable releases.
-          - Licensed under **PolyForm Noncommercial License 1.0.0** (`LICENSE` & `NOTICE`): strictly noncommercial, no resale or attribution removal. See `THIRD_PARTY_NOTICES.md` for full upstream credits.
-
-          ## 💬 Bug Reports, Contact & Discussion Group
-          - **GitHub Issues (Recommended)**: [Open an Issue](https://github.com/waisiwei17/sony-a7c-open-plugin/issues)
-          - **Author WeChat**: `wxid_otx86wdj4kxe22` (please note `a7c` when adding)
-          - **WeChat Discussion Group (`a7c-open-plugin`)**:
-
-          <img src="https://raw.githubusercontent.com/waisiwei17/sony-a7c-open-plugin/main/docs/assets/wechat_group_qr.jpg" width="240" alt="WeChat Discussion Group a7c-open-plugin" />
-
-          > Note: WeChat group QR codes expire after 7 days. If expired, add `wxid_otx86wdj4kxe22` (note `a7c`) or post in GitHub Issues for an updated invite.
-          """)
-          Path("dist/RELEASE_NOTES.md").write_text(notes, encoding="utf-8")
-          PY
-
+          ZIP_RAM="a7c-open-plugin-${RELEASE_TAG}-ram.zip"
+          ZIP_SD="a7c-open-plugin-${RELEASE_TAG}-sd-boot.zip"
+          ZIP_OVL="a7c-open-plugin-${RELEASE_TAG}-card-overlay.zip"
+          ZIP_OPT="a7c-open-plugin-${RELEASE_TAG}-optional-soft-skin.zip"
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
-            gh release upload "${RELEASE_TAG}" "dist/${ZIP_NAME}" "dist/${MODS_ONLY_ZIP_NAME}" "dist/${OPTIONAL_SOFT_SKIN_ZIP_NAME}" "dist/SHA256SUMS.txt" --clobber
-            gh release edit "${RELEASE_TAG}" \
-              --draft=false \
-              --prerelease=false \
-              --latest \
-              --title "Sony α7C FW 2.00 SD-Boot ${RELEASE_TAG} (硬件屏幕校色 / 构图遮罩与无损裁切 / 自定义快门音 / 专属校色)" \
-              --notes-file dist/RELEASE_NOTES.md
+            gh release upload "${RELEASE_TAG}" "dist/${ZIP_RAM}" "dist/${ZIP_SD}" "dist/${ZIP_OVL}" "dist/${ZIP_OPT}" dist/SHA256SUMS.txt --clobber
+            gh release edit "${RELEASE_TAG}" --draft=false --prerelease=false --latest --title "Sony alpha7C FW 2.00 V5.0 (${RELEASE_TAG})" --notes-file RELEASE_V5.0.md
           else
-            gh release create "${RELEASE_TAG}" "dist/${ZIP_NAME}" "dist/${MODS_ONLY_ZIP_NAME}" "dist/${OPTIONAL_SOFT_SKIN_ZIP_NAME}" "dist/SHA256SUMS.txt" \
-              --latest \
-              --title "Sony α7C FW 2.00 SD-Boot ${RELEASE_TAG} (硬件屏幕校色 / 构图遮罩与无损裁切 / 自定义快门音 / 专属校色)" \
-              --notes-file dist/RELEASE_NOTES.md
+            gh release create "${RELEASE_TAG}" "dist/${ZIP_RAM}" "dist/${ZIP_SD}" "dist/${ZIP_OVL}" "dist/${ZIP_OPT}" dist/SHA256SUMS.txt --latest --title "Sony alpha7C FW 2.00 V5.0 (${RELEASE_TAG})" --notes-file RELEASE_V5.0.md
           fi

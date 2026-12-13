@@ -1,0 +1,56 @@
+Sony alpha7C (ILCE-7C) open plugin - SD card /ZVC/ filter packs (V5.0)
+
+Import path: MENU -> page 7 (Mods) -> Look Picker -> [import].
+One .bin file is one pack. Importing a pack replaces the active look list.
+The camera accepts at most 12 packs; keep the pack count below that limit.
+
+Packs shipped with this release
+  索尼-10款.bin           10 looks   brand pack (Sony)
+  富士-12款.bin           12 looks   brand pack (Fujifilm)
+  徕卡-12款.bin           12 looks   brand pack (Leica)
+  柯达-14款.bin           14 looks   brand pack (Kodak)
+  理光-6款.bin             6 looks   brand pack (Ricoh)
+  索尼理光扩展-11款.bin   11 looks   upstream open-plugin extension pack
+  我们的混合-18款.bin     18 looks   this project: retuned film-look recipes
+  阿莱-2款.bin             2 looks   ARRI Classic 709 + LogC3 (community recreation)
+  哈苏-2款.bin             2 looks   Hasselblad Phocus rendering path (community recreation)
+
+Total: 9 packs / 87 looks.
+
+Licences and provenance
+  * Brand packs (Sony / Fujifilm / Leica / Kodak / Ricoh): derived from the
+    v0.3.2 release bundles of dino2048/ZV-E10-Custom-LUT. They are data
+    files, converted from the upstream dynamic-chroma record format to the
+    static-chroma record format the camera understands. The upstream project
+    code is GPL-3.0; no upstream source code is included here.
+    - Kodak 13 looks and CineStill 800T are adapted from GlassMeter by
+      Glass Works (https://glass-works.ai/), CC BY 4.0. Required credit:
+      'Film looks by Glass Works, used under CC BY 4.0'.
+    - Kodak 2383 is fitted against Luttie Kodak 2383 Print
+      (https://luttie.app/luts/kodak-2383).
+    - Leica M9 Standard / M9 Embedded / M10-R Standard are fitted against
+      Erlla's Sony A7 IV filter set
+      (https://github.com/Erlla/sony-a7m4-custom-firmware).
+    - Ricoh GR III 6 looks and Leica M8 / D-Lux 7 are fitted against Adobe
+      Camera Matching profiles.
+  * 索尼理光扩展-11款.bin: the upstream open-plugin extension pack
+    (a7c_extra_11.bin), PolyForm Noncommercial License 1.0.0,
+    (c) the upstream open-plugin contributors.
+  * 我们的混合-18款.bin: this project, retuned from the same upstream recipe
+    data. PolyForm Noncommercial License 1.0.0.
+  * 阿莱-2款.bin: the ARRI Classic 709 look follows the rendering path of
+    bheesma/V-Log-Alchemy (Apache-2.0); the ARRI LogC3 EI 800 / AWG3 to
+    Rec.709 rendering is computed from the published ARRI formulas
+    (Dathinel/rodaje-cameras, CC0-1.0). Community recreation, not affiliated
+    with ARRI. No official ARRI LUT is redistributed.
+  * 哈苏-2款.bin: follows the Hasselblad Phocus rendering path of
+    bheesma/V-Log-Alchemy (Apache-2.0). Community recreation of a recovered
+    rendering path, not an official Hasselblad product.
+
+Not redistributed in this release (kept on the owner card only)
+  * the three Hasselblad blue-tone Lightroom Export LUT presets, and
+  * the 8-look star-recommend pack (owner-supplied presets),
+because their redistribution rights are not established.
+The reference card therefore carries 10 packs / 98 looks.
+
+You may delete this file - the camera ignores it.
