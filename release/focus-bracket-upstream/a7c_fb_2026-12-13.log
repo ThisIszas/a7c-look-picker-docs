@@ -1,0 +1,24 @@
+fb_shots=5
+fb_step=5
+fb_delay=1500
+bracket: start
+fb_caps_at_frame=1
+fb_sends_at_frame=4
+bracket: frame done
+fb_caps_at_frame=2
+fb_sends_at_frame=10
+bracket: frame done
+fb_caps_at_frame=3
+fb_sends_at_frame=16
+bracket: frame done
+fb_caps_at_frame=4
+fb_sends_at_frame=22
+bracket: frame done
+fb_caps_at_frame=5
+fb_sends_at_frame=28
+bracket: frame done
+bracket: end
+fb_frames=5
+fb_caps=5
+fb_sends=28
+fb_send_err=0
