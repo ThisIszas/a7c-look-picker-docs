@@ -47,5 +47,6 @@ release/hasselblad-pack/build/
 release/arri-pack/build/
 release/hasselblad-pack/lantiao/
 release/hasselblad-pack/hasselblad-5.bin
+release/hasselblad-pack/lantiao-*.bin
 release/star-pack/build/
 release/star-pack/star-*.bin

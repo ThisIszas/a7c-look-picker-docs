@@ -22,11 +22,11 @@
 
 1. **严禁把文档占位符当真实参数复制**：本文下方已全部给出真实 URL（`https://github.com/waisiwei17/sony-a7c-open-plugin.git`），**不要直接复制诸如 `<REPO_URL>` 的占位符**，也不要用 `curl` 把 GitHub HTML 网页当成 `.zip` 下载！
 2. **只支持唯一机型与固件**：仅限 **Sony α7C 一代（`ILCE-7C`）+ 原厂固件 `2.00`**（`/version.txt == 39119_05.2021111501`）。如果用户相机是 α7C II、α7CR、ZV-E10、A6400 或其它固件版本（1.00 / 2.02 / 2.03），**必须立即拒绝部署**。
-3. **禁止自编或篡改部署命令**：部署全程**只能使用 `deploy_a7c_beta.py` 并严格传入 `--mode <verify-local|check-only|deploy|status|inspect-bootchain|pull-color-libs|clean-tmp-stale|clean-tmp-prebackup|install-v50-chain|enable-boot-hook|disable-boot-hook|remove-v50-chain|install-beep-list|remove-beep-list|install-sound-custom>`**。不要直接运行无参数的 `python deploy_a7c_beta.py`，也不要自己编造脚本里不存在的参数，更不要自己手写相机内 shell 命令。
+3. **禁止自编或篡改部署命令**：部署全程**只能使用 `deploy_a7c_beta.py` 并严格传入 `--mode <verify-local|check-only|deploy|status|inspect-bootchain|install-v50-chain|enable-boot-hook|disable-boot-hook>`**。不要直接运行无参数的 `python deploy_a7c_beta.py`，也不要自己编造脚本里不存在的参数，更不要自己手写相机内 shell 命令。
 4. **禁止遗漏「两阶段 Zadig 驱动」导致报找不到设备**：在 Windows 上，α7C 会经历 **`054C:0D29`（大容量存储）** 和 **`054C:0336`（服务模式）** 两个不同的 USB PID。**两个都要绑定为 `libusb-win32`**（千万不要选 `WinUSB` 或 `libusbK`！）。第一次运行 `check-only` 触发切模式后退出码 `2` **完全正常，千万不要以为失败了就让用户拔线**！
 5. **禁止并发或中途强杀部署进程**：任何时候只允许运行一个 `deploy_a7c_beta.py` 进程；执行 `--mode deploy` 时 `mlv2_guard install` 会冻结并恢复 `im.elf` 近 194 个线程，可能需要 **30～120 秒**（请给终端命令设置至少 `180s` 超时），**看到卡在 `Running mlv2_guard install...` 时耐心等它自己完成，绝对禁止中途 `Ctrl+C` 强杀**！
 6. **必须经过人工确认门禁**：每次运行 `--mode check-only` 或 `--mode deploy` 前，必须先清楚告诉用户要做什么并等待用户回复确认（如「好了」）。
-7. **持久化模式需要单独确认**：`--mode install-v50-chain` / `enable-boot-hook` / `disable-boot-hook` 会写相机 eMMC；`--mode clean-tmp-prebackup` 会删除相机持久闪存上的历史备份文件，也需要单独确认，**每一次都必须单独向用户说明「本次会持久写入闪存」并等到明确同意**，且一次只跑一个模式。
+7. **持久化模式需要单独确认**：`--mode install-v50-chain` / `enable-boot-hook` / `disable-boot-hook` 会写相机 eMMC，**每一次都必须单独向用户说明「本次会持久写入闪存」并等到明确同意**，且一次只跑一个模式。
 
 ---
 
