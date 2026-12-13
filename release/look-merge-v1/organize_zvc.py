@@ -34,6 +34,7 @@ MANIFEST = [
     ("\u6211\u4eec\u7684\u6df7\u5408-18\u6b3e.bin", os.path.join(LAB, "release", "look-merge-v1", "a7c-look-merged-18.bin"), 18, "this project: r6 recipes + FL2/FL3 Warm + short names"),
     ("\u54c8\u82cf-5\u6b3e.bin", os.path.join(LAB, "release", "hasselblad-pack", "hasselblad-5.bin"), 5, "Hasselblad Phocus (Apache-2.0) + Lan Diao presets"),
     ("\u963f\u83b1-2\u6b3e.bin", os.path.join(LAB, "release", "arri-pack", "arri-2.bin"), 2, "ARRI Classic 709 + LogC3 (Apache-2.0 / CC0, community recreation)"),
+    ("\u661f\u661f\u63a8\u8350-1\u6b3e.bin", os.path.join(LAB, "release", "star-pack", "star-1.bin"), 1, "user presets folder (D:/调色预设/星星推荐)"),
 ]
 
 # old packs that must disappear (their recipes are covered by our mixed 18)
