@@ -2,14 +2,15 @@
 
 > ## V5.0 · 哈苏蓝调 / 阿莱 / 星星推荐 LUT 包 + 对焦包围浮层
 >
-> 本仓库为上游 [waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin) 的 **V5.0 增强分支**，在 v0.5.0 SD-Boot 底座之上增加了实机验证过的差异化功能。
+> 本分支为上游 [waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin) 的 **V5.0 增强版**，在 v0.5.0 SD-Boot 底座之上增加了实机验证过的差异化功能。
+> 分支地址：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/tree/v5.0>　Release 下载：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0>
 >
 > | 项目 | 说明 |
 > | --- | --- |
 > | **对焦包围浮层** | `Mods` 页新增对焦包围面板：张数 / 步进 / 延迟可调，拍摄中实时显示状态 |
-> | **滤镜包扩充至 10 包 / 98 款** | 哈苏蓝调 5 款、阿莱 2 款、星星推荐 8 款、混合 18 款等，均已真机冷启动验收 |
+> | **滤镜包扩充至 10 包 / 98 款** | 哈苏蓝调 5 款、阿莱 2 款、星星推荐 8 款、混合 18 款等，均已真机冷启动验收；**公开发布含其中 9 包 / 87 款**，另 2 包因授权不明不在公共仓（见下方说明） |
 > | **滤镜包构建链** | 目录驱动构建器：往预设目录丢 `.cube` 重跑即长包；`.cube` → `ZVLOOK01` → `.bin` 全本地可复现 |
-> | **SD 卡 `/ZVC/` 热导入** | 外置包 10 个已按机型重整并独立复验，机身 `Mods` 页可直接选择 |
+> | **SD 卡 `/ZVC/` 热导入** | 外置包已按机型重整并独立复验，机身 `Mods` 页可直接选择 |
 >
 > ### 📄 完整发布说明（更新了什么 / 如何安装 / 与上游差异对照）
 > 请先阅读 **[`RELEASE_V5.0.md`](RELEASE_V5.0.md)**。

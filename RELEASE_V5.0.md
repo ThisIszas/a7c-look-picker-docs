@@ -51,6 +51,8 @@ V5.0 在上游 v0.5.0 的 SD-Boot 底座之上完成。**底座没动，替换�
 
 **卡上最终形态（真机验收通过，导入页顺序 1–10 正确、中文文件名显示正常）**：
 
+> ⚠️ **公开发布的包数与卡片不同**：本仓库随附 `release/v5.0-payload/ZVC/` 共 **9 包 / 87 款**；其中**哈苏蓝调 01/02/03 三款**与**星星推荐 8 款**来自授权不明的自有预设，按项目红线**不进公共仓**，仅本机留存用于写卡。卡片上因此是 10 包 / 98 款，公开下载后是 9 包 / 87 款，缺的两个包不补发。
+
 | # | 包名 | 款数 | 来源 |
 | --- | --- | --- | --- |
 | 1 | 索尼-10款 | 10 | 上游 MIT |
@@ -254,5 +256,6 @@ python a7c_pack_lut_bundle.py inspect pack.bin
 ---
 
 > 基于上游项目：[sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)（非商业开源）
-> 项目地址：<https://github.com/waisiwei17/sony-a7c-open-plugin>
+> V5.0 分支地址：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/tree/v5.0>
+> Release 下载：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0>
 > 许可证：PolyForm Noncommercial 1.0.0（严禁商业用途，保留原作者署名）
