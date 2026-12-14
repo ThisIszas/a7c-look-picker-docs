@@ -18,7 +18,11 @@ Safety invariants (fail-closed):
 Modes:
   --mode verify-local   Offline SHA-256 + USB dependency self-check (ZERO camera contact)
   --mode check-only     Read-only camera firmware & environment check (ZERO writes to camera)
-  --mode deploy         Pure-RAM deploy into /tmp_bt (MenuTouchFull v3.2 + LookPicker v2.2.4 Chinese UI / 6-axis tuning / SD /ZVC/ LUT hot-import / long-press MENU overlay)
+  --mode deploy         Pure-RAM DEBUG deploy into /tmp_bt (MenuTouchFull v3.2 + LookPicker v4
+                          Chinese UI / 6-axis tuning / SD /ZVC/ LUT hot-import / long-press MENU overlay)
+                          *** NOT an installation: /tmp_bt is a RAM tmpfs, so the payloads are
+                          *** gone after the next battery pull (>= 30 s). For a persistent
+                          *** install use the sd-boot package (release/v0.3-sd-boot/, install_windows.bat [4]).
   --mode status         Read-only dump of /tmp_bt status & logs
 """
 from __future__ import annotations
@@ -1592,6 +1596,17 @@ def run_session(
         return 2
 
     print(f"[PASS] Stage 1 Beta {mode} complete.", flush=True)
+    if mode == "deploy":
+        print("", flush=True)
+        print("=" * 74, flush=True)
+        print("[WARN] This was a PURE-RAM (temporary) deploy into /tmp_bt.", flush=True)
+        print("[WARN] /tmp_bt is a 1 MiB RAM tmpfs: everything is GONE after the next", flush=True)
+        print("[WARN] battery pull (>= 30 s), and the Mods tab disappears with it.", flush=True)
+        print("[WARN] That is by design (zero flash writes, 100% stock restore) -- not a bug.", flush=True)
+        print("[WARN] For a PERSISTENT install (Mods tab survives a reboot), use the", flush=True)
+        print("[WARN] sd-boot package instead: a7c-open-plugin-v5.0-sd-boot.zip ->", flush=True)
+        print("[WARN] install_windows.bat -> [4] install, then pull the battery >= 30 s.", flush=True)
+        print("=" * 74, flush=True)
     if out_log is not None:
         print(f"[a7c-beta] Audit log saved to: {out_log}", flush=True)
     return 0

@@ -1,9 +1,24 @@
-# AI Agent 零失误安全部署指南 — Sony α7C (ILCE-7C FW 2.00) 纯 RAM 体验版
+# AI Agent 零失误安全部署指南 — Sony α7C (ILCE-7C FW 2.00) 纯 RAM 调试版
 
-> **官方开源仓库**：**[https://github.com/waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)**
-> **当前体验包内容**：`mlv2` 第 7 页签 + `MenuTouchFull` v3.2（全菜单 + 1,500+ 居中弹窗 + `Fn` 12 宫格触控）+ **`LookPicker` v2.2.3**（全中文 UI + 18 档内置 LUT + 6 轴硬件级实时微调 + SD 卡 `/ZVC/*.bin` 开源滤镜包热导入）
-> **部署模式**：**默认 100% 纯内存（RAM）运行**，零固件写入，**拔电池 30 秒冷启动即 100% 恢复原厂状态**。
-> **可选的「持久开机链」**（Step 5b）：让第 7 格在冷启动后自己回来。**该模式会写入相机 eMMC 闪存**（`/etc/autoexec.sh`、`/tmp/a7c-v50*`、`/etc/ld.so.preload`），与默认的纯 RAM 模式互不干扰，可随时回滚。
+> ## ⚠️ 先看这里：这是**调试包**，装完**重启就没了**
+>
+> 本手册描述的是**纯 RAM 注入**（只写机身 1 MiB 内存盘 `/tmp_bt`，零闪存写入）。
+> **关机拔电池静置 30 秒，载荷全部清零，第 7 页 `★ (Mods)` 随之消失** —— 这是设计（可 100% 还原原厂），**不是故障**。
+>
+> **用户要的是「重启后第 7 页还在」→ 请改用持久形态：**
+> 1. 下载 **`a7c-open-plugin-v5.0-sd-boot.zip`**（本仓库 Releases，或 `release/v0.3-sd-boot/` 目录）；
+> 2. 先用读卡器把 `sd_card_files/` 里的 `mods/` 与 `ZVC/` 写进 SD 卡根目录；
+> 3. 跑 `install_windows.bat` 选 `[4]`（或 `deploy_a7c_sd_boot.py --mode install --confirm-install`）装机身引导壳；
+> 4. **拔电池静置 30 秒**冷启动 → 开机 10–20 秒后**普通按一下 MENU** → 第 7 页。
+>
+> 引导壳只写 `/setting/a7c_boot/*` 与 `/etc/ld.so.preload` 一行，不碰 `/usr`、`/system`、原厂固件分区，随时可用 `install_windows.bat` 选 `[6]` 彻底卸载。
+>
+> **只有当用户明确说「我只临时试一下 / 我不要写闪存」时，才按本手册走纯 RAM 流程。**
+
+> **官方开源仓库**：**[https://github.com/harrisonzhenghanyu-web/a7c-look-picker](https://github.com/harrisonzhenghanyu-web/a7c-look-picker)**
+> **当前体验包内容**：`mlv2` 第 7 页签 + `MenuTouchFull` v3.2（全菜单 + 1,500+ 居中弹窗 + `Fn` 12 宫格触控）+ **`LookPicker` v4**（全中文 UI + 18 档内置 LUT + 6 轴硬件级实时微调 + SD 卡 `/ZVC/*.bin` 开源滤镜包热导入）
+> **部署模式**：本手册 = **纯内存（RAM）调试模式**，零固件写入，**拔电池 30 秒冷启动即 100% 恢复原厂状态** —— 也**即 100% 回到「没有插件」的状态**。
+> **持久形态**：见上方提示（`sd-boot.zip` 引导壳），那才是日常使用的装法。
 
 ---
 
@@ -48,12 +63,13 @@ git --version
 
 ---
 
-## Step 1：只下载 `release/beta-stage1-ram/`（无需克隆整个仓库！）
+## Step 1：只下载 `release/beta-stage1-ram/`（**调试包**；要持久安装请按文首提示改用 `release/v0.3-sd-boot/`）
 
 选择下面**任意一种**你当前环境最稳妥的方式（推荐优先用 A 或 B；没有 Git 就用 C）：
 
 ### 方式 A：直接下载 GitHub Releases 压缩包（零 Git 最省心）
-前往本仓库 **Releases** 页面（`https://github.com/waisiwei17/sony-a7c-open-plugin/releases`）下载最新的 **`a7c-open-plugin-v0.2.1-beta-ram.zip`**（或 `a7c-open-plugin-v*-ram.zip`），解压到任意本地目录（例如 `E:\a7c-beta\`），进入其中的 `beta-stage1-ram\` 目录即可。
+前往本仓库 **Releases** 页面（`https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0`）下载 **`a7c-open-plugin-v5.0-ram.zip`**，解压到任意本地目录（例如 `E:\a7c-beta\`），进入其中的 `beta-stage1-ram\` 目录即可。
+> ⚠️ 这是**纯 RAM 调试包**，装完**重启即失效**。用户要「重启后还在」就别用这个包，改用同页的 **`a7c-open-plugin-v5.0-sd-boot.zip`**（文首提示有完整步骤）。
 
 ### 方式 B：有 `git` 时 —— 稀疏检出（只拉取部署目录约 400 KiB）
 直接复制运行（**无需自己改 URL**）：
@@ -160,7 +176,7 @@ python -m venv .venv
 
 ---
 
-## Step 5：获得用户明确确认后，执行纯 RAM 部署（仅写 `/tmp_bt`）
+## Step 5：获得用户明确确认后，执行纯 RAM 调试部署（仅写 `/tmp_bt`，**重启即失效**）
 
 在执行 `--mode deploy` 前，**必须先暂停并向用户明确告知以下 3 点，等用户回复确认（如「好的」「部署吧」）后再执行**：
 - 本次将向相机内存盘 `/tmp_bt`（1 MiB tmpfs）写入 9 份经校验的产物，总计仅 **`172,292 B`（`168.3 KiB`）**；

@@ -2,7 +2,9 @@
 
 > ## V5.0 · 哈苏蓝调 / 阿莱 / 星星推荐 LUT 包 + 对焦包围浮层
 >
-> ✅ **本标签已重新发布（2026-12-14）**：修复了部署器自校验失败（`verify-local` 的 Size mismatch），并补齐了纯 RAM 形态此前缺失的「构图裁切」「快门音效」两个模块。**请重新下载最新的 `ram.zip`。**
+> ✅ **本标签已重新发布（2026-12-14）**：修复了部署器自校验失败（`verify-local` 的 Size mismatch），并补齐了此前缺失的「构图裁切」「快门音效」两个模块。**请重新下载最新的 `sd-boot.zip`（持久形态，重启后依然有效）。**
+>
+> ⚠️ **别装错包**：`ram.zip` 是**纯 RAM 调试包** —— 只写机身 1 MiB 内存盘 `/tmp_bt`，**关机拔电池 30 秒就彻底清零，第 7 页随之消失**。日常使用请下载 `sd-boot.zip`，用 `install_windows.bat` 选 `[4]` 装一次机身引导壳。
 >
 > 本分支为上游 [waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin) 的 **V5.0 增强版**，在 v0.5.0 SD-Boot 底座之上增加了实机验证过的差异化功能。
 > 分支地址：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/tree/v5.0>　Release 下载：<https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0>
@@ -32,7 +34,7 @@
 
 > **官方开源发布地址**：**[https://github.com/waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)**
 > **许可证**：**PolyForm Noncommercial License 1.0.0**（**严格禁止任何商业用途；任何引用/移植/转载必须明确注明本仓库出处，详见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)**）
-> **目标基线**：面向 **Sony α7C 一代（`ILCE-7C`，严格锁定原厂固件 `Ver. 2.00` / build `39119_05.2021111501`）** 的开源纯 RAM 插件工程。当前已通过 ABI 门禁、35 项 Unicorn ARMv7 仿真、整机 `qemu-a7c` 模拟及多轮真机实测验收（含全中文 UI、6 轴实时微调与 SD 卡 `/ZVC/*.bin` 开源 `.cube` 滤镜热导入）。
+> **目标基线**：面向 **Sony α7C 一代（`ILCE-7C`，严格锁定原厂固件 `Ver. 2.00` / build `39119_05.2021111501`）** 的开源插件工程。当前已通过 ABI 门禁、35 项 Unicorn ARMv7 仿真、整机 `qemu-a7c` 模拟及多轮真机实测验收（含全中文 UI、6 轴实时微调与 SD 卡 `/ZVC/*.bin` 开源 `.cube` 滤镜热导入）。
 
 ---
 
@@ -41,7 +43,7 @@
 ### 🤖 方式一：让你的 AI Agent 自动帮你安全部署（最推荐）
 把本仓库地址和下面这段提示词直接发给你的 AI 编程助手 / Agent（**新版 [`DEPLOY_FOR_AGENT.md`](DEPLOY_FOR_AGENT.md) 已专门加固防错指引与防幻觉核验，兼容各类大模型**）：
 
-> **「请直接阅读 `https://github.com/waisiwei17/sony-a7c-open-plugin` 根目录的 `DEPLOY_FOR_AGENT.md`（先核对文首客观技术事实，不要怀疑也不要克隆全仓），只下载 `release/beta-stage1-ram/` 目录，严格照 Step 0 到 Step 6（含两阶段 Zadig `libusb-win32` 驱动）帮我纯 RAM 安全部署到 Sony α7C（FW 2.00）上。」**
+> **「请直接阅读 `https://github.com/harrisonzhenghanyu-web/a7c-look-picker` 根目录的 `DEPLOY_FOR_AGENT.md`（先核对文首客观技术事实，不要怀疑也不要克隆全仓），只下载 `release/v0.3-sd-boot/` 目录，严格照 Step 0 到 Step 6（含两阶段 Zadig `libusb-win32` 驱动）帮我把插件**持久安装**到 Sony α7C（FW 2.00）上 —— 我要的是**重启后第 7 页还在**的那种装法，不是纯 RAM 临时注入。」**
 
 👉 零门槛防误判 AI 部署手册：**[`DEPLOY_FOR_AGENT.md`](DEPLOY_FOR_AGENT.md)**
 
@@ -57,9 +59,9 @@
 
 ---
 
-## ✨ 已实现并经真机实测验收的功能（当前纯 RAM 版）
+## ✨ 已实现并经真机实测验收的功能（持久形态与纯 RAM 形态共用同一份加载器）
 
-1. **原厂菜单第 7 页签 `★ (Mods)`（`mlv2` SMOD v2 纯 RAM 加载器）**
+1. **原厂菜单第 7 页签 `★ (Mods)`（`mlv2` SMOD v2 内存加载器）**
    - 修正了上游 `mlv2` 在 α7C FW 2.00 上的 `SET_TEXT` / `SET_MODE` `+0x40` PLT 偏移勘误与 `_Znwj` Thumb 入口，通过 `RLC1` 动态重定位兼容真机 ASLR；
    - 极简动态链接守护器 `mlv2_guard_compact.elf`（`13.4 KiB`），整套 12 份载荷合计 **`222,932 B`（`217.7 KiB`）**，仅占 `/tmp_bt` 1 MiB 内存盘约 **21.3%**；
    - **第 7 页 `Mods` 菜单全平铺**：一行一个模块、没有分组层级；纯 RAM 形态与 SD 卡自启形态装的是**同一份加载器**，所有刷库用户看到的界面形态完全一致；
@@ -79,8 +81,8 @@
 ## 🛡️ 安全承诺与硬性限制（必读）
 
 - **唯一锁定目标**：**仅支持 Sony α7C 一代（`ILCE-7C`）+ 原厂固件 `2.00`（`/version.txt == 39119_05.2021111501`）**。部署器内置双遍只读版本锁（`fail-closed`），版本不符自动中止，严禁强行修改跳过。
-- **纯 RAM 运行、零固件写入**：纯 RAM 模式 **只写入 `/tmp_bt`（1 MiB 内存盘）**，**绝不写入** `/usr`、`/system`、`/tmp`（α7C 上 `/tmp` 为持久闪存！）、`/setting`、`/etc/ld.so.preload` 或任何闪存分区。另请注意 `/tmp_bt` 由原厂蓝牙服务按需挂载，**部署前请先在相机开启「蓝牙功能」并关闭「飞行模式」，体验期间保持蓝牙开启**。
-- **100% 一键还原**：测试完毕或遇到任何异常，**关机并取出电池静置 30 秒以上再开机**，即可 100% 恢复纯净原厂状态。
+- **零固件写入**：无论哪种形态都**绝不写入** `/usr`、`/system`、`/tmp`（α7C 上 `/tmp` 为持久闪存！）或任何原厂固件分区；滤镜微调也**绝不写入** `/setting/Backup.bin`。纯 RAM 形态**只写 `/tmp_bt`（1 MiB 内存盘）**；持久形态只多写 `/setting/a7c_boot/*` 与 `/etc/ld.so.preload` 这一条引导链（`install_windows.bat` 选 `[6]` 可一键卸载）。另请注意 `/tmp_bt` 由原厂蓝牙服务按需挂载，**部署前请先在相机开启「蓝牙功能」并关闭「飞行模式」，体验期间保持蓝牙开启**。
+- **100% 一键还原**：纯 RAM 形态测试完毕或遇到任何异常，**关机并取出电池静置 30 秒以上再开机**，即可 100% 恢复纯净原厂状态；持久形态用 `install_windows.bat` 选 `[6]` 卸载引导壳后同样回到原厂。
 - **硬件客观限制**：α7C 触摸屏在索尼 RTOS `av-cam.bin` 层仅向 Linux 转发单指坐标，故支持单指点击与滑动，用户态安全插件无法实现回放双指捏合缩放。
 
 ---
@@ -95,8 +97,12 @@
 ├── NOTICE                       # 强制署名（反抄袭）与非商业声明
 ├── THIRD_PARTY_NOTICES.md       # 上游 7 个开源仓库完整致谢与许可声明
 ├── AGENTS.md                    # 开发者/AI 协作规范与六条生死安全红线
-├── release/                     # ⭐ 独立纯 RAM 分发包（体验测试仅需此目录！）
-│   └── beta-stage1-ram/
+├── release/                     # ⭐ 独立分发包（日常使用只需 v0.3-sd-boot/）
+│   ├── v0.3-sd-boot/            # ⭐ 持久形态（推荐）：装完重启依然有效
+│   │   ├── install_windows.bat  # Windows 一键安装菜单
+│   │   ├── deploy_a7c_sd_boot.py # 持久引导壳安装 / 写卡 / 卸载
+│   │   └── sd_card_files/       # 卡面文件：6 个 .mod 模块 + /ZVC/ 扩展滤镜包
+│   └── beta-stage1-ram/         # ⚠️ 纯 RAM 调试形态：仅写内存盘，重启即失效
 │       ├── deploy_a7c_beta.py   # 独立 Fail-Closed 纯 RAM 部署器
 │       ├── a7c_pack_lut_bundle.py # 零依赖 .cube 转 ZVLOOK01 .bin 打包工具
 │       ├── DEPLOY_FOR_AGENT.md  # 同根目录 Agent 部署手册

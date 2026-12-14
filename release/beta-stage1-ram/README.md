@@ -1,21 +1,29 @@
-# Sony α7C (ILCE-7C FW 2.00) 纯 RAM 安全体验包（MenuTouchFull v3.2 + LookPicker v2.2.3）
+# Sony α7C (ILCE-7C FW 2.00) 纯 RAM **调试包**（MenuTouchFull v3.2 + LookPicker v4）
 
-> 仓库主页：**https://github.com/waisiwei17/sony-a7c-open-plugin**
+> ## ⚠️ 这是**调试包**：装完**重启就没了**
+>
+> 本包是**纯 RAM 注入**（只写机身 1 MiB 内存盘 `/tmp_bt`，零闪存写入）。
+> **关机拔电池静置 30 秒，载荷全部清零，第 7 页 `★ (Mods)` 随之消失** —— 这是设计（可 100% 还原原厂），**不是故障**。
+>
+> **想要「重启后第 7 页还在」→ 请改用持久形态 `a7c-open-plugin-v5.0-sd-boot.zip`**（同一 Releases 页面）：用读卡器把 `sd_card_files/` 写进 SD 卡，再跑 `install_windows.bat` 选 `[4]` 装机身引导壳，拔电池冷启动一次即可。
 
-本目录是一个**开箱即用的独立纯 RAM 部署分发包**（无需下载整个源码仓库、无需 WSL2 / ARM 编译器 / QEMU）。
+> 仓库主页：**https://github.com/harrisonzhenghanyu-web/a7c-look-picker**
+
+本目录是一个**开箱即用的独立纯 RAM 调试分发包**（无需下载整个源码仓库、无需 WSL2 / ARM 编译器 / QEMU）。
 
 ## 目录结构（已分类打包）
 
 - `DEPLOY_FOR_AGENT.md` — **面向 AI Agent 的一键安全部署手册**（可直接交给任意 AI Agent 照步骤帮你部署）
 - `LUT_IMPORT_GUIDE.md` — **SD 卡 `/ZVC/` LUT 打包、导入与 `无包` 诊断码说明手册**
 - `deploy_a7c_beta.py` — 独立纯 RAM 部署器（仅写 `/tmp_bt` 内存盘，含双遍 FW `2.00` 版本锁与逐字节读回校验）
+  - ⚠️ `--mode deploy` 是**临时注入**：重启即失效。长期使用请改用 `sd-boot.zip` 的 `[4]` 持久安装。
 - `a7c_pack_lut_bundle.py` — 零额外依赖 `.cube` 3D LUT 转包与拼包工具（支持将开源 `.cube` 转为 SD 卡 `/ZVC/*.bin` 滤镜合集包）
 - `requirements.txt` — 仅 3 个 Python 依赖（`pyusb`、`libusb-package`、`pycryptodomex`）
-- `MANIFEST.sha256` — 相机端产物的精确 SHA-256 清单（基础载荷 9 份 `172,292 B ≈ 168.3 KiB` + 持久开机链 3 份 `180,305 B`）
+- `MANIFEST.sha256` — 相机端产物的精确 SHA-256 清单（12 份载荷 `222,932 B ≈ 217.7 KiB` + 持久开机链 3 份）
 - `LICENSE` / `NOTICE` / `THIRD_PARTY_NOTICES.md` — **PolyForm Noncommercial 1.0.0** 授权、严禁商用与防抄袭强制署名声明及上游开源致谢
 - `payloads/` — 分类后的相机端产物：
   - `01_loader/`：`mlv2_guard_compact.elf`、`core.bin`、`mlv2.req`（SMOD v2 加载底座）
-  - `02_mods/`：`MenuTouchFull.mod`（v3.2 原生菜单 + 1,500+ 子类居中弹窗 + `Fn` 12 宫格触控）、`LookPicker.mod`（v2.2.3 全中文玻璃侧栏：18 档内置 LUT + 6 轴纯内存实时微调 + SD 卡 `/ZVC/` 热导入）
+  - `02_mods/`：`MenuTouchFull.mod`（v3.2 原生菜单 + 1,500+ 子类居中弹窗 + `Fn` 12 宫格触控）、`LookPicker.mod`（v4 全中文玻璃侧栏：18 档内置 LUT + 6 轴纯内存实时微调 + SD 卡 `/ZVC/` 热导入）
   - `03_lut_kernel/`：`zvc_fl4.ko`（MIT 实时色彩管线内核模块）、`zvc_ctl.elf`（18 档目录加载器）、`NOTICE_MIT.txt`
 - `vendor_usb/` — 内置精简 MIT USB 通信层（源自 `Sony-PMCA-RE` 与 `zv-e10-toolkit`，附完整 MIT 许可）
 

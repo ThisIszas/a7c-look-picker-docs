@@ -3,6 +3,9 @@
 > 💡 **提示**：如果你手头有 AI 编程助手（如 Cursor / Antigravity / Claude Code / Codex 等），我们依然更推荐直接把 [`DEPLOY_FOR_AGENT.md`](DEPLOY_FOR_AGENT.md) 交给 AI Agent，让它按步骤代跑命令并核对输出，最省心也不容易漏步。
 > 如果你更喜欢**自己手动操作**（无需借助任何 AI），完全按照本手册从上到下逐项执行即可。
 
+> ⚠️ **下载哪个包？** 本手册对应的是 **`a7c-open-plugin-v5.0-sd-boot.zip`（持久形态）** —— 装完后**重启依然有效**，第 7 页每次开机都在。
+> 同页还有一个 `a7c-open-plugin-v5.0-ram.zip`，那是**纯 RAM 调试包**：只写机身内存盘，**关机拔电池 30 秒就没了**。**日常使用请不要装那个。**
+
 ---
 
 ## 零、开始前必查的 4 项硬性条件
@@ -16,7 +19,7 @@
 2. **先确认自己属于「四类用户」中的哪一类**
    - **① 全新用户**（从未装过任何相机插件）：照本手册从头走一遍即可。
    - **② 本项目旧版纯 RAM 用户（`v0.1.x` / `v0.2.x`）**：你电脑的 Zadig 驱动**已经装好了，无需重装**！只需先拔下相机电池等 **30 秒**清空旧内存，再按本手册做「步骤二（写卡）+ 步骤三（免重装驱动直接体检）+ 步骤四（安装）」。卡内原有 `/ZVC/*.bin` 自用滤镜会自动保留。
-   - **③ 本项目 `v0.3.x` / `v0.4.0`（已装好 SD 引导壳）用户**：**完全无需连电脑、无需重新绑驱动、也无需重装底座！** 只需用读卡器把新版 `sd_card_files/mods/` 中的 5 个 `.mod` 覆写进 SD 卡 `\mods\`（或跑一次「步骤二」），插回相机**拔电池冷启动一次**即可用上 `ScreenCal`、`AspectCrop` 与 `ShutterSound`。
+   - **③ 本项目 `v0.3.x` / `v0.4.0`（已装好 SD 引导壳）用户**：**完全无需连电脑、无需重新绑驱动、也无需重装底座！** 只需用读卡器把新版 `sd_card_files/mods/` 中的 **6 个 `.mod`** 覆写进 SD 卡 `\mods\`（或跑一次「步骤二」），插回相机**拔电池冷启动一次**即可用上 `FocusBracket`（对焦包围）、`ScreenCal`、`AspectCrop`、`ShutterSound`，并刷新为最新的 `LookPicker` v4。
    - *(早期内测版用户再顺便跑一次「步骤四」覆盖更新机身引导壳即可。)*
    - **④ ⚠️ 曾装过「其它第三方持久开机自启版」的用户**：**必须先按原第三方项目的卸载方法彻底清除其自启钩子，并拔电池 30 秒冷启验证相机菜单回到纯净原厂 6 页签**，然后再开始本手册！本安装器检测到未知钩子残留会自动报错阻止（退出码 `3`），绝不强行叠加导致冲突。
 3. **准备硬件与相机设置**
@@ -45,7 +48,7 @@
    - `requirements.txt`（仅需 3 个最小依赖：`pyusb`、`libusb-package`、`pycryptodomex`）
    - `a7c_sound_studio.html`（离线浏览器快门音效转换工坊）
    - `payloads/boot_shell/`（共 6 个机身引导文件）
-   - `sd_card_files/`（内含 `mods/` **5 个 `.mod` 插件**：`MenuTouchFull`、`LookPicker`、`AspectCrop`、`ShutterSound`、`ScreenCal`，以及 `ZVC/a7c_extra_11.bin` 扩展滤镜包）
+   - `sd_card_files/`（内含 `mods/` **6 个 `.mod` 插件**：`MenuTouchFull`、`LookPicker`、`AspectCrop`、`FocusBracket`、`ShutterSound`、`ScreenCal`，以及 `ZVC/a7c_extra_11.bin` 扩展滤镜包）
 
 ---
 

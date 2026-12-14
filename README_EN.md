@@ -12,7 +12,7 @@
 
 `v0.5.0` builds on the stable **SD-Card Auto-Boot Loader (Stage 2.3)** and **α7C-dedicated in-camera color optimization** by uniting three Stage 3 plugins: **`ScreenCal.mod` v2.1** (real-time hardware LCD color calibration), **`AspectCrop.mod` v1.0** (Live-View framing masks + lossless MCU JPEG cropping), and **`ShutterSound.mod` v2.1** (custom electronic shutter sounds + offline browser converter). This release continues to ship **offline-simulated & hardware-verified precompiled upgrade packages free for all photographers**, while keeping **all install/upgrade/uninstall scripts, the MIT USB transport layer, SD card preparation utilities, the `.cube` LUT packager, and the offline `a7c_sound_studio.html` tool 100% open-source and auditable** (zero writes to `/usr` or any stock firmware partition). **Existing `v0.3.x` / `v0.4.0` users do NOT need USB or boot-shell reinstallation** — simply update SD `/mods/` and pull the battery once!
 
-*(Note: The pure-RAM zero-persistence `v0.2.2-beta` release remains preserved in git tags and [`release/beta-stage1-ram/`](release/beta-stage1-ram/) for users who prefer temporary RAM-only trials.)*
+*(Note: The pure-RAM zero-persistence `v0.2.2-beta` release remains preserved in git tags and [`release/beta-stage1-ram/`](release/beta-stage1-ram/) for **debugging only** — a pure-RAM install lives in the camera's 1 MiB `/tmp_bt` RAM disk and is **gone after the next battery pull**, so it is not an installation. For everyday use, install the persistent `a7c-open-plugin-v5.0-sd-boot.zip` instead.)*
 
 ---
 
@@ -147,7 +147,7 @@ Prefer installing step by step yourself without an AI Agent? Follow our full man
     │   ├── vendor_usb/                    # MIT USB transport layer
     │   ├── payloads/boot_shell/           # Precompiled 6-file boot shell (64,088 B)
     │   └── sd_card_files/                 # Copy to SD root (5 .mod plugins + ZVC/a7c_extra_11.bin)
-    └── beta-stage1-ram/                   # Legacy pure-RAM trial bundle (v0.2.2-beta)
+    └── beta-stage1-ram/                   # Legacy pure-RAM DEBUG bundle (v0.2.2-beta) — gone after reboot
 ```
 
 ---

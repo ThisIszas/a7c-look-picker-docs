@@ -1,4 +1,4 @@
-# Sony α7C (ILCE-7C) 伪7C 纯 RAM 插件 · V5.0 发布说明
+# Sony α7C (ILCE-7C) 伪7C 插件 · V5.0 发布说明
 
 > **本发布基于上游** [waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)
 > **许可证**：PolyForm Noncommercial License 1.0.0（严禁任何商业用途）
@@ -6,6 +6,18 @@
 > **实测环境**：真机多轮冷启动验收 + 本地 QEMU 仿真 + ARMv7 ABI 门禁 + Unicorn 单测
 
 ---
+
+## 〇之先、选哪个包？（**先看这一节，别装错**）
+
+| 你要什么 | 下载哪个包 | 装完重启后还在吗 |
+| --- | --- | --- |
+| **日常使用（推荐）** | **`a7c-open-plugin-v5.0-sd-boot.zip`** | ✅ **在**。引导壳装在机身 `/setting/a7c_boot/`，每次开机自动生效 |
+| 只临时试一下（调试用） | `a7c-open-plugin-v5.0-ram.zip` | ❌ **不在**。纯 RAM 只写 `/tmp_bt` 内存盘，**拔电池 30 秒即彻底清零** |
+
+> ⚠️ **务必先看这条**：`ram.zip` 是**纯 RAM 调试包**，只把载荷写进机身的 1 MiB 内存盘 `/tmp_bt`。
+> **关机拔电池 30 秒，这些东西全部消失，第 7 页 `★ (Mods)` 也就没了** —— 这是它的设计（零闪存写入、可 100% 还原原厂），**不是故障**。
+> 想让插件**长期留在机身上**（重启后依然有第 7 页），**请下载 `sd-boot.zip`**，用 `install_windows.bat` 选 `[4]` 装一次机身引导壳。
+> 引导壳可随时用 `install_windows.bat` 选 `[6]` 彻底卸载回原厂。
 
 ---
 
@@ -46,7 +58,8 @@ RuntimeError: Size mismatch for payloads/02_mods/LookPicker.mod: got 63044, expe
 
 ### 对使用者的影响
 
-- **纯 RAM 形态**：现在会装上全部 6 个模块（此前只有 4 个，构图裁切与快门音效缺失）。
+- **持久形态（推荐，日常使用）**：现在会装上全部 6 个模块（此前只有 4 个，构图裁切与快门音效缺失）。
+- **纯 RAM 形态（仅调试）**：同样会装上全部 6 个模块，但**重启即失效** —— 它只写 `/tmp_bt` 内存盘，拔电池 30 秒就没了；要长期使用请改用 `sd-boot.zip` 的持久安装。
 - **持久形态**：`install-v50-chain` 需要重新执行一次（开机条目变了）。
 - 已经在用的老用户不必重装：SD 卡上的 `/ZVC/` 滤镜包保持原样即可。
 
@@ -64,7 +77,9 @@ RuntimeError: Size mismatch for payloads/02_mods/LookPicker.mod: got 63044, expe
 
 ### 根因：仓库里同时存在**两份第 7 页加载器**
 
-| 发布包 | 载荷 | 大小 | 形态 |
+> 下表是**修复前**的状态（已随本版重发消失，保留是为了说明根因）：
+
+| 发布包 | 载荷 | 修复前大小 | 修复前形态 |
 | --- | --- | --- | --- |
 | `a7c-open-plugin-v5.0-ram.zip` | `payloads/01_loader/core.bin` | 16,080 B | **有分类**（自研框架，带分组） |
 | `a7c-open-plugin-v5.0-sd-boot.zip` | `payloads/boot_shell/core.bin` | 13,816 B | **全平铺**（上游 v0.5.0 原件，从未同步我们的框架） |
@@ -81,8 +96,9 @@ RuntimeError: Size mismatch for payloads/02_mods/LookPicker.mod: got 63044, expe
 
 ### 对使用者的影响
 
-- **纯 RAM 形态**：请重新下载 `ram.zip` 并**冷启动**（拔电池静置 30 秒以上）—— 换 `core.bin` 必须真断电，只拨电源开关不复位 SoC。
-- **SD 卡自启形态**：把 SD 卡上的 `/a7c_boot/core.bin` 与 `/a7c_boot/mlv2.req` 换成新包里的两份，**拔电池静置 30 秒以上**再开机即可。
+- **持久形态（推荐）**：请重新下载 `sd-boot.zip`，用 `install_windows.bat` 选 `[4]` 重装一次机身引导壳（新版 loader 与 6 个模块都会写进去），然后**拔电池静置 30 秒以上**冷启动。换 `core.bin` 必须真断电，只拨电源开关不复位 SoC。
+  > ⚠️ 有人会问「能不能只把 SD 卡 `/a7c_boot/core.bin` 换掉就行」—— **对绝大多数人不生效**：机身引导壳找 loader 的顺序是「**卡上有 `a7c_boot/` 目录就用卡上的，没有才回退到机身 `/setting/a7c_boot/`**」。普通用户的卡上本来就没有 `a7c_boot/` 目录，所以必须用 `[4]` 装到机身。
+- **纯 RAM 形态（仅调试）**：请重新下载 `ram.zip` 并**冷启动**——但请记住它**重启即失效**，只适合一次性验证，不是长期安装。
 - 已经在用的老用户**不必重装滤镜包**：`/ZVC/` 滤镜包与 `.mod` 模块都保持原样。
 
 ---
@@ -225,15 +241,27 @@ V5.0 在上游 v0.5.0 的 SD-Boot 底座之上完成。**底座没动，替换�
 
 - 机身：**Sony α7C（ILCE-7C）**，原厂固件 **2.00**（低于 2.00 请先按第一节升级）
 - 一张 **FAT32 或 exFAT** 的 SD 卡（容量不限；`>2 GiB` 的卡已实测支持）
-- Windows：Python 3.8+；macOS/Linux 同样可用（纯 RAM 部署）
+- Windows：Python 3.8+；macOS/Linux 同样可用
 
 ### 4.2 两种安装形态，请选一种
 
-#### 形态 A：纯 RAM（推荐，零固件写入）
+#### 形态 A：持久开机链（**推荐** —— 装完重启依然有效）
 
-**全程不写机身闪存**，拔电池 30 秒即 100% 恢复原厂状态。
+**这是日常使用该装的形态。** 引导壳装在机身 `/setting/a7c_boot/`（外加 `/etc/ld.so.preload` 一行），**每次开机自动出现第 7 页 `★ (Mods)`**，不需要每次连电脑。
 
-1. 下载本仓库的 `release/beta-stage1-ram/` 目录。
+1. 下载 **`a7c-open-plugin-v5.0-sd-boot.zip`**（或本仓库的 `release/v0.3-sd-boot/` 目录）。
+2. 先用读卡器把 `sd_card_files/` 里的 `mods/` 与 `ZVC/` 写进 SD 卡根目录（`install_windows.bat` 选 `[2]`，或手动复制）。
+3. Windows 跑 `install_windows.bat` 选 `[4]` 装机身引导壳（会先向你确认）；macOS/Linux 用 `deploy_a7c_sd_boot.py --mode install --confirm-install`。
+4. **冷启动**：关机 → **拔电池静置 30 秒以上** → 装回开机 → 等 10–20 秒 → **普通按一下 MENU** → 第 7 页 `★ (Mods)`。
+
+> **会写机身 eMMC 闪存**（`/setting/a7c_boot/*` 与 `/etc/ld.so.preload`），但**不碰 `/usr`、`/system`、任何原厂固件分区**，随时可用 `install_windows.bat` 选 `[6]` 彻底卸载回原厂。
+> Windows 需要两阶段 Zadig 绑驱动：`054C:0D29` 与 `054C:0D36` / `054C:0336` 都绑到 `libusb-win32`；USB 一次插线只够一个会话，中途不要强杀进程（`mlv2_guard install` 需 30–120 秒，终端超时设 ≥180 秒）。
+
+#### 形态 B：纯 RAM（**仅调试 / 一次性体验** —— 重启即失效）
+
+> ⚠️ **不要把这一形态当成日常安装。** 它只把载荷写进机身 1 MiB 内存盘 `/tmp_bt`，**关机拔电池 30 秒就彻底清零**，第 7 页随之消失 —— 这是「零闪存写入、可 100% 还原原厂」的设计代价，**不是故障**。
+
+1. 下载本仓库的 `release/beta-stage1-ram/` 目录（`a7c-open-plugin-v5.0-ram.zip`）。
 2. Windows 用户直接跑 `install_windows.bat`，或手动：
 
    ```bash
@@ -246,17 +274,7 @@ V5.0 在上游 v0.5.0 的 SD-Boot 底座之上完成。**底座没动，替换�
 
 3. **Windows 需要两阶段 Zadig 绑驱动**：`054C:0D29` 与 `054C:0D36` / `054C:0336` 都绑到 `libusb-win32`。
 4. 冷启动：关机 → **拔电池静置 30 秒以上** → 装回开机 → 等 10–20 秒 → **普通按一下 MENU** → 第 7 页 `★ (Mods)`。
-
-#### 形态 B：持久开机链（可选，会写 eMMC）
-
-需要开机自动出现 `Mods` 页签时使用。**会写入机身 eMMC 闪存**（`/etc/autoexec.sh`、`/tmp/a7c-v50*`、`/etc/ld.so.preload`），可随时回滚：
-
-```bash
-python deploy_a7c_beta.py --mode install-v50-chain
-python deploy_a7c_beta.py --mode enable-boot-hook
-# 回滚：
-python deploy_a7c_beta.py --mode remove-v50-chain
-```
+5. **验证完就结束** —— 下次关机拔电池后一切归零；要长期用请回到形态 A。
 
 > 固件锁白名单机制：`/etc/autoexec.sh` 的 sha256 不在 `FLASH_AUTOEXEC_KNOWN_SHA256` 里就拒写。`deploy` 模式**永不**触碰闪存。
 
