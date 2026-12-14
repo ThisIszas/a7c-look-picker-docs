@@ -55,6 +55,13 @@ if "%CHOICE%"=="2" (
         if "!SDROOT:~-1!"=="\" set "SDROOT=!SDROOT:~0,-1!"
     )
     ".venv\Scripts\python.exe" -B deploy_a7c_sd_boot.py --mode prepare-sd --sd-dir "!SDROOT!"
+    echo.
+    echo [NEXT] The SD card is written. Verify the card ROOT now contains:
+    echo          mods\   6 files: LookPicker.mod  AspectCrop.mod  FocusBracket.mod
+    echo                            ShutterSound.mod  ScreenCal.mod  MenuTouchFull.mod
+    echo          ZVC\    the LUT packages
+    echo        If the card has no mods\ folder, the Mods page shows "未安装" for
+    echo        EVERY row. Put the card back into the camera, run this tool again, choose [4].
     goto DONE
 )
 if "%CHOICE%"=="3" (
@@ -62,6 +69,11 @@ if "%CHOICE%"=="3" (
     goto DONE
 )
 if "%CHOICE%"=="4" (
+    echo.
+    echo [CHECK FIRST] Is the SD card already written? It must contain mods\ with 6 .mod files
+    echo               (run [2] first if in doubt). Without that folder the Mods page shows
+    echo               "未安装" on every row, because the boot shell copies the modules from
+    echo               the card into the camera at every boot.
     echo.
     echo [CONFIRM] Make sure: ILCE-7C FW 2.00, Bluetooth ON, Airplane Mode OFF, USB=Mass Storage,
     echo           and no third-party persistent mods are installed.
