@@ -102,6 +102,35 @@ RuntimeError: Size mismatch for payloads/02_mods/LookPicker.mod: got 63044, expe
 - 已经在用的老用户**不必重装滤镜包**：`/ZVC/` 滤镜包与 `.mod` 模块都保持原样。
 
 ---
+## 〇之三、只换加载器：`--mode update-loader` 窄模式（已装引导壳的用户看这里）
+
+> **面向已经装过引导壳、但第 7 页还是旧样式的用户。** 这个模式**只换第 7 页加载器**，不重装、不卸载、不碰 SD 卡。
+
+### 什么时候需要它
+
+| 现象 | 原因 |
+| --- | --- |
+| 第 7 页 `Mods` 是**分组样式**（顶层是组，点进去才看到模块，底部还有「返回」） | 机身 `/setting/a7c_boot/core.bin` 还是**上游 v0.5.0 那份**（13,816 B），不是 V5.0 的全平铺 loader（14,964 B） |
+| 第 7 页和第 6 页**图标长得一样（都是 ★）**、第 6 页图标错乱 | 上游 loader 有「图标自服务」机制，要去 SD 卡找 `ModsTabIcon.rle`，但那个文件从来没人发；找不到图标源就**借第 6 页的图标** |
+
+### 它做什么
+
+- **只写两个文件**：`/setting/a7c_boot/core.bin`（14,964 B）与 `/setting/a7c_boot/mlv2.req`（1,216 B）；
+- **不碰** `/etc/ld.so.preload`、**不碰**引导壳其余文件（`a7c_preload.so` / `a7c_bootd.elf` / `mlv2_guard` / `zvc_fl4.ko`）、**不碰** SD 卡、**不加**任何新钩子；
+- **写前门禁**：先只读校验机身 `mlv2_guard` 的 SHA-256 必须等于本包那份（`f31dd44b…`），对不上就**中止、一个字节都不写**；
+- **写后**逐字节回读校验，并 `chmod` + `sync`。
+
+### 怎么用
+
+```powershell
+# install_windows.bat 里选 [7] 也是同一件事
+.\.venv\Scripts\python.exe -B deploy_a7c_sd_boot.py --mode update-loader --confirm-install --usb-backend auto
+```
+
+> ⚠️ 换 `core.bin` **必须真断电冷启动**：`关机 → 拔电池静置 30 秒以上 → 装回开机`（只拨电源开关不复位 SoC）。开机 10～20 秒后**普通按一下 MENU** 验收第 7 页。
+
+---
+
 ## 一、固件版本要求（先看这条）
 
 本插件**只支持原厂固件 2.00**，版本不匹配时部署器内置的两道版本锁会 **fail-closed 自动中止**，禁止强行修改或跳过。

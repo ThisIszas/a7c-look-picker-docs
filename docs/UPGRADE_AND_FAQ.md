@@ -75,3 +75,9 @@
 - **引导壳每次开机都把 SD 卡上的 `/mods/` 目录拷进机身**（加载器只从机身那份找模块）。卡上没有 `/mods/`（**多半是只装了引导壳、忘了跑 `[2]` 写卡**，或者把整个 zip 解到了卡根、路径变成 `v0.3-sd-boot/sd_card_files/mods/`），6 行就全部显示「未安装」；
 - **一条日志定案**：连电脑跑 `python deploy_a7c_sd_boot.py --mode status`（只读，不碰相机），在输出里找 `A7C_BOOT_OK mods=N`。`mods=0` = 卡上一个模块都没读到 → 回去写卡；`mods=6` 仍全「未安装」 = 加载器侧问题，请把完整输出反馈；
 - **修复**：读卡器插卡 → `install_windows.bat` → `[2]` 写卡（卡根出现 `mods/` 6 个 `.mod` 与 `ZVC/`）→ 卡插回相机 → **关机拔电池静置 30 秒以上**再开机 → 10–20 秒后普通按一下 `MENU`。
+
+### Q10：第 7 页是旧样式（第 6 页图标也错乱），能只换加载器吗？
+- **能，这就是 `--mode update-loader` 干的事**：机身引导壳装好了，但 `core.bin` 还是上游 v0.5.0 那份（13,816 B）分组加载器时，第 7 页会退回分组样式；上游加载器找不到自己的图标资源（`ModsTabIcon.rle` 从来没人发）还会借第 6 页的图标，于是第 6 页也错乱；
+- **只写两个文件**：`/setting/a7c_boot/core.bin`（14,964 B）与 `/setting/a7c_boot/mlv2.req`（1,216 B），换成 V5.0 的**全平铺**加载器。**不碰** `/etc/ld.so.preload`、**不碰**引导壳其余文件、**不碰** SD 卡、**不加**新钩子；
+- **跑法**：连电脑后 `install_windows.bat` 选 `[7]`，或 `.\.venv\Scripts\python.exe -B deploy_a7c_sd_boot.py --mode update-loader --confirm-install --usb-backend auto`。脚本会**先**只读校验机身 `mlv2_guard` 的 SHA-256，对不上直接中止、**一个字节都不写**；写完逐字节回读校验；
+- **写完必须真断电**：`关机 → 拔电池静置 30 秒以上 → 装回开机`（只拨电源开关不复位 SoC），开机 10～20 秒后普通按一下 `MENU`，第 7 页应变成一行一个模块的全平铺样式，第 6 页图标恢复正常。

@@ -38,9 +38,10 @@ echo   [3] Read-only camera check (--mode check-only)
 echo   [4] Install / upgrade SD-Boot shell on camera (--mode install)
 echo   [5] Read camera boot status ^& logs (--mode status)
 echo   [6] Completely uninstall boot shell (--mode uninstall)
+echo   [7] Update ONLY the loader, keep the boot shell (--mode update-loader)
 echo   [0] Exit
 echo.
-set /p CHOICE=Enter choice [0-6]: 
+set /p CHOICE=Enter choice [0-7]: 
 
 if "%CHOICE%"=="0" exit /b 0
 if "%CHOICE%"=="1" (
@@ -93,6 +94,22 @@ if "%CHOICE%"=="6" (
     set /p CONFIRM_UN=Type YES to completely uninstall boot shell from camera: 
     if /i "!CONFIRM_UN!"=="YES" (
         ".venv\Scripts\python.exe" -B deploy_a7c_sd_boot.py --mode uninstall --usb-backend auto
+    ) else (
+        echo Cancelled.
+    )
+    goto DONE
+)
+if "%CHOICE%"=="7" (
+    echo.
+    echo [WHAT]  This writes ONLY two files on the camera:
+    echo             /setting/a7c_boot/core.bin   (the Mods page loader)
+    echo             /setting/a7c_boot/mlv2.req   (the shim request)
+    echo         It does NOT touch /etc/ld.so.preload, the boot shell, or the SD card.
+    echo [AFTER] Pull the battery for >= 30 s, cold boot, then open the Mods page.
+    echo.
+    set /p CONFIRM_L=Type YES to write the new loader to the camera: 
+    if /i "!CONFIRM_L!"=="YES" (
+        ".venv\Scripts\python.exe" -B deploy_a7c_sd_boot.py --mode update-loader --confirm-install --usb-backend auto
     ) else (
         echo Cancelled.
     )

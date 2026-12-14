@@ -10,7 +10,7 @@ Safety invariants (fail-closed):
   2. Double /version.txt == 39119_05.2021111501 firmware lock before any USB shell action.
   3. Third-party persistent mod conflict guard (exit code 3): aborts before modifying anything if
      unknown lines exist in /etc/ld.so.preload or if /setting/zvc/zvc-boot.sh is present.
-  4. Exact SHA-256 + byte-length verification on all 12 local payloads (6 boot + 6 SD files).
+  4. Exact SHA-256 + byte-length verification on all 13 local payloads (6 boot + 7 SD files).
   5. Single persistent, single-threaded USB Service Mode session with FileControl readback verify.
   6. 100% reversible: SD card root empty file `A7C_OFF` bypasses plugins temporarily, or
      `--mode uninstall` cleanly removes /etc/ld.so.preload entry and /setting/a7c_boot/.
@@ -20,6 +20,11 @@ Modes:
   --mode prepare-sd     Copy /mods/ and /ZVC/ files to SD card directory (preserves existing /ZVC/)
   --mode check-only     Read-only camera firmware, Bluetooth /tmp_bt, and conflict check
   --mode install        Install/upgrade Stage 2.3.1 boot shell (requires --confirm-install)
+  --mode update-loader  Replace ONLY /setting/a7c_boot/core.bin and /setting/a7c_boot/mlv2.req
+                         of an already installed boot shell (requires --confirm-install). It adds
+                         no hook and touches nothing else: not /etc/ld.so.preload, not the boot
+                         shell, not the SD card. Use it to move a body from the upstream v0.5.0
+                         loader to this build's flat loader. Cold boot (battery out >= 30 s) after.
   --mode status         Read-only dump of boot shell status, logs, and SD partitions
   --mode uninstall      Remove /setting/a7c_boot/ and clean /etc/ld.so.preload
 """
@@ -696,9 +701,14 @@ def run_session(
         print("[PASS] Offline payload SHA-256 + Python USB transport check succeeded (no camera touched).", flush=True)
         return 0
 
-    if mode == "install" and not confirm_install:
+    if mode in ("install", "update-loader") and not confirm_install:
+        what = (
+            "/setting/a7c_boot/ and /etc/ld.so.preload"
+            if mode == "install"
+            else "/setting/a7c_boot/core.bin and /setting/a7c_boot/mlv2.req"
+        )
         print(
-            "[ERROR] --mode install modifies /setting/a7c_boot/ and /etc/ld.so.preload.\n"
+            f"[ERROR] --mode {mode} modifies {what}.\n"
             "Pass --confirm-install after reviewing the steps and backing up your camera.",
             file=sys.stderr,
         )
@@ -774,6 +784,69 @@ def run_session(
             if mode == "status":
                 record["status"] = _collect_readonly_status(camera)
                 print(json.dumps(record["status"], indent=2, ensure_ascii=False))
+                return
+
+            if mode == "update-loader":
+                # Narrow, fail-closed loader upgrade. It replaces ONLY the two files whose
+                # bytes differ between the upstream v0.5.0 release and this build, so every
+                # body renders the same flat Mods page. It adds no hook and touches nothing
+                # else: not /etc/ld.so.preload, not the boot shell, not the SD card.
+                ls = exec_readonly_shell(
+                    camera.dev, "boot_dir_ls_update", "ls -la /setting/a7c_boot 2>&1"
+                )
+                if "a7c_preload.so" not in ls["output"]:
+                    raise RuntimeError(
+                        "[ACTION_NEEDED] /setting/a7c_boot/ holds no boot shell "
+                        "(a7c_preload.so not found). Run --mode install --confirm-install "
+                        "first. Nothing was changed."
+                    )
+                want_guard = next(
+                    s.expected_sha256
+                    for s, _ in boot_loaded
+                    if s.camera_dest == "/setting/a7c_boot/mlv2_guard"
+                )
+                gst, graw = read_path_filecontrol(camera, "/setting/a7c_boot/mlv2_guard")
+                guard_sha = (
+                    hashlib.sha256(bytes(graw)).hexdigest()
+                    if gst in (0, 1) and graw is not None
+                    else None
+                )
+                record["guard_check"] = {
+                    "status": gst,
+                    "sha256": guard_sha,
+                    "expected": want_guard,
+                }
+                if guard_sha != want_guard:
+                    raise RuntimeError(
+                        "The on-camera /setting/a7c_boot/mlv2_guard is not the one this build "
+                        f"ships ({guard_sha} != {want_guard}). Run a full --mode install "
+                        "instead; nothing was changed."
+                    )
+                for spec, data in boot_loaded:
+                    if spec.camera_dest not in (
+                        "/setting/a7c_boot/core.bin",
+                        "/setting/a7c_boot/mlv2.req",
+                    ):
+                        continue
+                    print(
+                        f"[a7c-sd-boot] Uploading {spec.camera_dest} ({len(data)} B) "
+                        "+ readback verify...",
+                        flush=True,
+                    )
+                    info = _upload_and_verify_boot_file(camera, spec.camera_dest, data)
+                    _run_boot_shell(
+                        camera.dev,
+                        "chmod_loader",
+                        f"busybox chmod {spec.mode} {spec.camera_dest}",
+                    )
+                    record["uploads"].append(info)
+                _run_boot_shell(camera.dev, "sync_loader", "busybox sync")
+                print(
+                    "[a7c-sd-boot] Loader updated. Now pull the battery for >= 30 s and cold boot:\n"
+                    "  the boot shell installs the shim from the new mlv2.req and loads the new core.bin.",
+                    flush=True,
+                )
+                record["status_after"] = _collect_readonly_status(camera)
                 return
 
             if mode == "install":
@@ -860,14 +933,22 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument(
         "--mode",
-        choices=("verify-local", "prepare-sd", "check-only", "install", "status", "uninstall"),
+        choices=(
+            "verify-local",
+            "prepare-sd",
+            "check-only",
+            "install",
+            "update-loader",
+            "status",
+            "uninstall",
+        ),
         default="verify-local",
     )
     ap.add_argument("--sd-dir", default="", help="Target SD card root path for --mode prepare-sd (e.g. F:\\)")
     ap.add_argument(
         "--confirm-install",
         action="store_true",
-        help="Required confirmation flag for --mode install",
+        help="Required confirmation flag for --mode install and --mode update-loader",
     )
     ap.add_argument(
         "--usb-backend",

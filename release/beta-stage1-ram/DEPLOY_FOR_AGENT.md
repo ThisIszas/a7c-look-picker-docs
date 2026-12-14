@@ -11,6 +11,8 @@
 > 3. 跑 `install_windows.bat` 选 `[4]`（或 `deploy_a7c_sd_boot.py --mode install --confirm-install`）装机身引导壳；
 > 4. **拔电池静置 30 秒**冷启动 → 开机 10–20 秒后**普通按一下 MENU** → 第 7 页。
 >
+> 5. **机身已经装过引导壳，但第 7 页还是旧样式（第 6 页图标也错乱）** → 不用重装，只要**只换加载器**：
+>    `deploy_a7c_sd_boot.py --mode update-loader --confirm-install`（**只写** `/setting/a7c_boot/core.bin` 与 `mlv2.req` 两个文件，**不碰** `/etc/ld.so.preload`、不碰引导壳其余文件、不碰 SD 卡），再**拔电池静置 30 秒**冷启动。
 > 引导壳只写 `/setting/a7c_boot/*` 与 `/etc/ld.so.preload` 一行，不碰 `/usr`、`/system`、原厂固件分区，随时可用 `install_windows.bat` 选 `[6]` 彻底卸载。
 >
 > **只有当用户明确说「我只临时试一下 / 我不要写闪存」时，才按本手册走纯 RAM 流程。**

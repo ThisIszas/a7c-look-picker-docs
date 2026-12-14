@@ -234,4 +234,24 @@ python deploy_a7c_sd_boot.py --mode status
 
 ---
 
+## 七、第 7 页样式是旧的（第 6 页图标还错乱）—— 只换加载器
+
+**现象**：第 7 页 `★ (Mods)` 出来了，但样式是**上游 v0.5.0 的分组版**（顶层是「画面 / 声音 / 操控」这类组，点进去才看到模块，底部还有「返回」）；或者**第 7 页和第 6 页图标长得一样（都是 ★）**。
+
+**原因**：机身 `/setting/a7c_boot/core.bin` 里还是**上游 v0.5.0 那份旧加载器**（13,816 B）。上游加载器有个「图标自服务」机制，要去 SD 卡找 `ModsTabIcon.rle`，但**这个文件从来没人发过**，找不到图标源就退回借用第 6 页的资源，于是第 6、7 页共用一张 ★。
+
+**修复：不用重装引导壳，只换 loader。**
+
+1. 连接相机（USB = 大容量存储，蓝牙**开**，飞行模式**关**）；
+2. 运行 `install_windows.bat` 选 **`[7]`**（或命令行）：
+   ```powershell
+   .\.venv\Scripts\python.exe -B deploy_a7c_sd_boot.py --mode update-loader --confirm-install --usb-backend auto
+   ```
+   这个模式**只写两个文件**：`/setting/a7c_boot/core.bin`（14,964 B）与 `/setting/a7c_boot/mlv2.req`（1,216 B）；**不碰** `/etc/ld.so.preload`、**不碰**引导壳其余文件、**不碰** SD 卡、**不加**任何新钩子。
+   脚本会**先**只读校验机身 `mlv2_guard` 的 SHA-256，对不上就中止、**一个字节都不写**；写完再逐字节回读校验；
+3. 断开 USB → 关机 → **拔电池静置 30 秒以上** → 装回开机；
+4. 开机 **10～20 秒**后**普通按一下 MENU** → 第 7 页应变成**一行一个模块**的全平铺样式，第 6 页图标恢复正常。
+
+---
+
 > 仍有疑问？欢迎前往 **[`docs/UPGRADE_AND_FAQ.md`](UPGRADE_AND_FAQ.md)** 或提交 **[GitHub Issues](https://github.com/waisiwei17/sony-a7c-open-plugin/issues)**（提问请附带：所属用户类型、执行的步骤、终端完整报错截图与相机屏幕现象）。
