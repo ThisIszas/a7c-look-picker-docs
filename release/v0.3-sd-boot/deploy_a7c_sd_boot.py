@@ -138,8 +138,8 @@ BOOT_SHELL_ARTIFACTS: tuple[BootArtifactSpec, ...] = (
         rel_src="payloads/boot_shell/a7c_bootd.elf",
         camera_dest="/setting/a7c_boot/a7c_bootd.elf",
         mode="755",
-        expected_bytes=15116,
-        expected_sha256="e63b470c2cc2cf09332a6dbdb421af53296daf97d714b083f832279a6af73ccb",
+        expected_bytes=15752,
+        expected_sha256="4266fa6320feedf8e0cac2fbe01650b50487cdbf3317b3682f8a46625b60b002",
     ),
     BootArtifactSpec(
         rel_src="payloads/boot_shell/core.bin",
