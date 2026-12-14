@@ -16,7 +16,7 @@ class TestStage1RamDeployGuardrails(unittest.TestCase):
         loaded = dep.load_and_verify_local_artifacts(ROOT)
         self.assertEqual(len(loaded), 7)
         total = sum(len(data) for _, data in loaded)
-        self.assertEqual(total, 147176)
+        self.assertEqual(total, 153252)
         self.assertLess(total, dep.MAX_TOTAL_RAM_BYTES)
 
     def test_ram_dest_allowlist_blocks_persistent_paths(self) -> None:

@@ -39,9 +39,10 @@ echo   [4] Install / upgrade SD-Boot shell on camera (--mode install)
 echo   [5] Read camera boot status ^& logs (--mode status)
 echo   [6] Completely uninstall boot shell (--mode uninstall)
 echo   [7] Update ONLY the loader, keep the boot shell (--mode update-loader)
+echo   [8] Update ONLY the boot daemon (--mode update-bootd)
 echo   [0] Exit
 echo.
-set /p CHOICE=Enter choice [0-7]: 
+set /p CHOICE=Enter choice [0-8]: 
 
 if "%CHOICE%"=="0" exit /b 0
 if "%CHOICE%"=="1" (
@@ -110,6 +111,23 @@ if "%CHOICE%"=="7" (
     set /p CONFIRM_L=Type YES to write the new loader to the camera: 
     if /i "!CONFIRM_L!"=="YES" (
         ".venv\Scripts\python.exe" -B deploy_a7c_sd_boot.py --mode update-loader --confirm-install --usb-backend auto
+    ) else (
+        echo Cancelled.
+    )
+    goto DONE
+)
+if "%CHOICE%"=="8" (
+    echo.
+    echo [WHAT]  This writes ONLY one file on the camera:
+    echo             /setting/a7c_boot/a7c_bootd.elf   (the boot daemon)
+    echo         It does NOT touch the loader, /etc/ld.so.preload, or the SD card.
+    echo [WHY]   The daemon copies the card mods/ into the camera, so a body still
+    echo         running the old daemon shows "not installed" on every Mods row.
+    echo [AFTER] Pull the battery for >= 30 s, cold boot, then open the Mods page.
+    echo.
+    set /p CONFIRM_B=Type YES to write the new boot daemon to the camera: 
+    if /i "!CONFIRM_B!"=="YES" (
+        ".venv\Scripts\python.exe" -B deploy_a7c_sd_boot.py --mode update-bootd --confirm-install --usb-backend auto
     ) else (
         echo Cancelled.
     )

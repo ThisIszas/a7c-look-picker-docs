@@ -25,6 +25,12 @@ Modes:
                          no hook and touches nothing else: not /etc/ld.so.preload, not the boot
                          shell, not the SD card. Use it to move a body from the upstream v0.5.0
                          loader to this build's flat loader. Cold boot (battery out >= 30 s) after.
+  --mode update-bootd   Replace ONLY /setting/a7c_boot/a7c_bootd.elf (the boot daemon) of an
+                         already installed boot shell (requires --confirm-install). The daemon
+                         is what copies the card's /mods/ into the camera's /tmp_bt/mods, so a
+                         body still running the upstream daemon shows every Mods row as
+                         "not installed" once the flat loader is in place. Nothing else is
+                         touched. Cold boot (battery out >= 30 s) after.
   --mode status         Read-only dump of boot shell status, logs, and SD partitions
   --mode uninstall      Remove /setting/a7c_boot/ and clean /etc/ld.so.preload
 """
@@ -132,8 +138,8 @@ BOOT_SHELL_ARTIFACTS: tuple[BootArtifactSpec, ...] = (
         rel_src="payloads/boot_shell/a7c_bootd.elf",
         camera_dest="/setting/a7c_boot/a7c_bootd.elf",
         mode="755",
-        expected_bytes=16528,
-        expected_sha256="edb3f4770e5b433c387df953a03ac832d795abe4a8f88cef3af7be7cd97fd803",
+        expected_bytes=15116,
+        expected_sha256="e63b470c2cc2cf09332a6dbdb421af53296daf97d714b083f832279a6af73ccb",
     ),
     BootArtifactSpec(
         rel_src="payloads/boot_shell/core.bin",
@@ -701,12 +707,12 @@ def run_session(
         print("[PASS] Offline payload SHA-256 + Python USB transport check succeeded (no camera touched).", flush=True)
         return 0
 
-    if mode in ("install", "update-loader") and not confirm_install:
-        what = (
-            "/setting/a7c_boot/ and /etc/ld.so.preload"
-            if mode == "install"
-            else "/setting/a7c_boot/core.bin and /setting/a7c_boot/mlv2.req"
-        )
+    if mode in ("install", "update-loader", "update-bootd") and not confirm_install:
+        what = {
+            "install": "/setting/a7c_boot/ and /etc/ld.so.preload",
+            "update-loader": "/setting/a7c_boot/core.bin and /setting/a7c_boot/mlv2.req",
+            "update-bootd": "/setting/a7c_boot/a7c_bootd.elf",
+        }[mode]
         print(
             f"[ERROR] --mode {mode} modifies {what}.\n"
             "Pass --confirm-install after reviewing the steps and backing up your camera.",
@@ -849,6 +855,68 @@ def run_session(
                 record["status_after"] = _collect_readonly_status(camera)
                 return
 
+            if mode == "update-bootd":
+                # Narrow, fail-closed boot daemon swap. The daemon is the part that
+                # copies the card's /mods/ into the camera's /tmp_bt/mods, so a body
+                # that still runs the upstream daemon keeps every Mods row on
+                # "not installed" once the flat loader is in place. Only
+                # /setting/a7c_boot/a7c_bootd.elf is written.
+                ls = exec_readonly_shell(
+                    camera.dev, "boot_dir_ls_bootd", "ls -la /setting/a7c_boot 2>&1"
+                )
+                if "a7c_preload.so" not in ls["output"]:
+                    raise RuntimeError(
+                        "[ACTION_NEEDED] /setting/a7c_boot/ holds no boot shell "
+                        "(a7c_preload.so not found). Run --mode install --confirm-install "
+                        "first. Nothing was changed."
+                    )
+                want_guard = next(
+                    s.expected_sha256
+                    for s, _ in boot_loaded
+                    if s.camera_dest == "/setting/a7c_boot/mlv2_guard"
+                )
+                gst, graw = read_path_filecontrol(camera, "/setting/a7c_boot/mlv2_guard")
+                guard_sha = (
+                    hashlib.sha256(bytes(graw)).hexdigest()
+                    if gst in (0, 1) and graw is not None
+                    else None
+                )
+                record["guard_check"] = {
+                    "status": gst,
+                    "sha256": guard_sha,
+                    "expected": want_guard,
+                }
+                if guard_sha != want_guard:
+                    raise RuntimeError(
+                        "The on-camera /setting/a7c_boot/mlv2_guard is not the one this build "
+                        f"ships ({guard_sha} != {want_guard}). Run a full --mode install "
+                        "instead; nothing was changed."
+                    )
+                for spec, data in boot_loaded:
+                    if spec.camera_dest != "/setting/a7c_boot/a7c_bootd.elf":
+                        continue
+                    print(
+                        f"[a7c-sd-boot] Uploading {spec.camera_dest} ({len(data)} B) "
+                        "+ readback verify...",
+                        flush=True,
+                    )
+                    info = _upload_and_verify_boot_file(camera, spec.camera_dest, data)
+                    _run_boot_shell(
+                        camera.dev,
+                        "chmod_bootd",
+                        f"busybox chmod {spec.mode} {spec.camera_dest}",
+                    )
+                    record["uploads"].append(info)
+                _run_boot_shell(camera.dev, "sync_bootd", "busybox sync")
+                print(
+                    "[a7c-sd-boot] Boot daemon updated. Now pull the battery for >= 30 s and cold boot:\n"
+                    "  the new daemon stages the card's /mods/ into /tmp_bt/mods, so the Mods page",
+                    "  lists the modules instead of showing \"not installed\" on every row.",
+                    flush=True,
+                )
+                record["status_after"] = _collect_readonly_status(camera)
+                return
+
             if mode == "install":
                 print(f"[a7c-sd-boot] Creating {BOOT_DIR}...", flush=True)
                 _run_boot_shell(camera.dev, "mkdir_boot", f"busybox mkdir -p {BOOT_DIR}")
@@ -939,6 +1007,7 @@ def main(argv: list[str] | None = None) -> int:
             "check-only",
             "install",
             "update-loader",
+            "update-bootd",
             "status",
             "uninstall",
         ),
@@ -948,7 +1017,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--confirm-install",
         action="store_true",
-        help="Required confirmation flag for --mode install and --mode update-loader",
+        help="Required confirmation flag for --mode install, --mode update-loader and --mode update-bootd",
     )
     ap.add_argument(
         "--usb-backend",

@@ -204,13 +204,17 @@ python -B deploy_a7c_sd_boot.py --mode install --confirm-install --usb-backend a
 引导壳每次开机都会把 **SD 卡上的 `/mods/`** 目录拷进机身 `/tmp_bt/mods`，加载器只从 `/tmp_bt/mods` 找模块。
 所以卡上没有 `/mods/`（或者开机时拷贝失败），6 行就会全部显示「未安装」。
 
-### 三种常见原因
+> ⚠️ **V5.0 专属**：这一版换掉了上游那份 core（`core.bin` 13,816 B → 14,964 B），而**把卡上 `/mods/` 搬进机身的活儿本来是由上游 core 自己干的**（走机身 `libInfraFsys.so` 同步）。
+> 所以 **V5.0 的 sd-boot 包必须同时换掉引导壳守护进程**（`a7c_bootd.elf`），否则卡上写了 `mods/` 也一样全「未安装」—— 见下面第 4 条。
+
+### 四种常见原因
 
 | # | 原因 | 判断 | 解决 |
 | --- | --- | --- | --- |
 | 1 | **只装了引导壳，没写卡**（最常见） | 卡上没有 `mods/` 目录 | 用读卡器跑一次 `install_windows.bat` 的 `[2]`，或手动把 6 个 `.mod` 放进**卡根的 `mods/`** |
 | 2 | **写卡路径错了** | 卡根没有 `mods/`，而是 `v0.3-sd-boot/sd_card_files/mods/` | 不要把整个 zip 解到卡根；用 `[2]` 写卡，或手动把 `sd_card_files/mods` 里的 6 个 `.mod` 放到**卡根的 `mods/`** |
 | 3 | **开机时卡没插 / 读卡失败** | 卡里有 mods，但仍然全「未安装」 | 确认卡插到位、格式为 FAT32/exFAT，再冷启动一次 |
+| 4 | **V5.0 的引导壳守护进程还是上游那份** | 机身 `/setting/a7c_boot/a7c_bootd.elf` 是 16,528 B（上游原件）；本项目自研那份是 15,116 B | 跑 `install_windows.bat` 的 **`[8]`**（`--mode update-bootd --confirm-install`）换成自研守护进程，再**拔电池静置 30 秒**冷启动 |
 
 ### 一条日志就能定案
 

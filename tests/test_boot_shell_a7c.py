@@ -242,7 +242,7 @@ class TestStage2BootShell(unittest.TestCase):
     def test_abi_and_locked_manifest(self) -> None:
         loaded = bs.load_and_verify_boot_artifacts(ROOT)
         self.assertEqual(len(loaded), 2)
-        self.assertEqual(sum(len(d) for _, d in loaded), 4876 + 14836)
+        self.assertEqual(sum(len(d) for _, d in loaded), 4876 + 15116)
 
         errs_pre, _warn_pre, info_pre = vabi.inspect_elf(PRELOAD_PATH.read_bytes(), "shared", (2, 4, 0))
         self.assertEqual(errs_pre, [], f"a7c_preload.so ABI errors: {errs_pre}")

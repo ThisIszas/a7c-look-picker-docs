@@ -384,7 +384,9 @@ class TestMlv2A7C(unittest.TestCase):
         self.assertIn("0x7facdc", tramp_sec)
 
         core_c = (SRC_MLV2 / "core.c").read_text(encoding="utf-8")
-        core_sec = core_c.split("#elif defined(MLV2_TARGET_A7C)", 2)[1].split("#else", 1)[0]
+        # The flat Mods page added a second A7C branch, so take the LAST one
+        # (the libObj reference offsets) instead of the first.
+        core_sec = core_c.split("#elif defined(MLV2_TARGET_A7C)")[-1].split("#else", 1)[0]
         self.assertIn("0x1488ea0u", core_sec)
         self.assertIn("0x001084d1u", core_sec)  # Thumb PLT stub bit 0 = 1!
         self.assertIn("0x00898b11u", core_sec)
