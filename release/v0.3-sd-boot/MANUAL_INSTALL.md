@@ -35,7 +35,7 @@
 
 ## 一、下载并解压发行压缩包
 
-1. 前往 [**GitHub Releases**](https://github.com/waisiwei17/sony-a7c-open-plugin/releases) 下载最新版的 **`a7c-open-plugin-v0.5.0-sd-boot.zip`**。
+1. 前往 [**GitHub Releases**](https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0) 下载最新版的 **`a7c-open-plugin-v5.0-sd-boot.zip`**。
 2. 将压缩包完整解压到一个**短路径、纯英文、无空格的文件夹**，例如：
    - Windows 示例：`C:\a7c-sd-boot\`
    - macOS / Linux 示例：`~/a7c-sd-boot/`
@@ -58,7 +58,7 @@
 1. 进入解压目录 `C:\a7c-sd-boot\`，双击运行 **`install_windows.bat`**。
 2. 首次运行时，脚本会自动在当前目录创建 `.venv` 虚拟环境，并联网安装 `requirements.txt` 里的 3 个最小 USB 依赖（如果主源较慢会自动切换清华镜像重试）。
 3. 安装完成后会出现交互数字菜单，输入 **`1`** 并按回车（离线 SHA-256 与依赖自检）：
-   - 看到 **`[a7c-sd-boot] Local manifest PASS: 6 boot files (64088 B) + 6 SD files (144012 B)`** 与 **`[PASS] Offline payload SHA-256 + Python USB transport check succeeded`** 即表示本地文件与依赖 100% 完整，按任意键返回菜单。
+   - 看到 **`[a7c-sd-boot] Local manifest PASS: 6 boot files (65248 B) + 6 SD files (144012 B)`** 与 **`[PASS] Offline payload SHA-256 + Python USB transport check succeeded`** 即表示本地文件与依赖 100% 完整，按任意键返回菜单。
 
 ---
 
@@ -113,7 +113,7 @@
 
 1. 确认上一步体检 `Preflight PASS` 后，在 `install_windows.bat` 菜单输入 **`4`** 并按回车。
 2. 看到确认提示后，输入大写的 **`YES`** 并按回车。
-3. 等待几秒，终端会逐一上传 6 个引导文件（共计仅 `64,088 B`）并立刻逐字节回读校验 SHA-256。
+3. 等待几秒，终端会逐一上传 6 个引导文件（共计仅 `65,248 B`）并立刻逐字节回读校验 SHA-256。
 4. 看到 **`[PASS] install complete.`** 后，这一步就全部完成了！
 
 ---
@@ -124,7 +124,7 @@
 2. **打开电池仓门，拔出电池静置 30 秒以上**（非常重要！用于清除暖启动休眠缓存）。
 3. 确认刚写好的 SD 卡已插好、电池装回并开机。
 4. 开机后**静等约 10～20 秒**（此时直接拍照完全不受影响），然后按下相机 **`MENU`**：
-   - 顶部标签栏最右侧出现第 7 页 **`Mods`**，里面可见 `Menu Touch Full`、`Look Picker`、`Aspect Crop`、`快门音效` 与 **`屏幕校色`**；
+   - 顶部标签栏最右侧出现第 7 页 **`Mods`**，里面**一行一个模块平铺**：`滤镜与外观`（Look Picker）、`构图裁切`（Aspect Crop）、`对焦包围`（Focus Bracket）、`快门音效`（Shutter Sound）、`屏幕校色`（Screen Cal）、`菜单触控`（Menu Touch Full）；**没装的模块同样占一行，状态显示 `未安装`**；
    - 进入 **`屏幕校色`**（`ScreenCal`）默认启用 `01 标准自然`，可在取景或回放画面下用 `上/下`/拨轮切预设（含 `02 苹果通透` 等 5 档）、`左/右` 调 4 轴微调、`OK` 确认收起并保留效果，抬眼进 EVF 自动恢复原厂；
    - 进入 `Aspect Crop` 可体验 9 档自定义遮罩（默认 `65:24`）及可选无损裁切输出至 `SD:/CROP/`（建议搭配 U3/V30+ SD 卡）；
    - 进入 `快门音效` 可用 `◀▶` 切换内置 3 音色或 `SD:/SOUNDS/*.bin`（按 `OK` 试听，可通过随包 `a7c_sound_studio.html` 自制）；

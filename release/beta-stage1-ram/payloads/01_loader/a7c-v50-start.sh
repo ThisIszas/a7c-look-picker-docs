@@ -14,7 +14,7 @@ SRC=/tmp/a7c-v50.tar
 STAGE=$RAM/a7c-v50-stage
 COPY=$RAM/a7c-v50.copy
 LOCK=$RAM/a7c-v50.lock
-TAR_SHA=15cdcdd8088e3b4b72f74bdd16b00e7160dbf77855e8583698ccf291daa9a905
+TAR_SHA=329eb92b97f715c28670cbf2c48823d08675ce0e95197cd784f291160ff0a24a
 
 exec >>"$LOG" 2>&1
 echo "A7C_V50_BEGIN uptime=$("$BB" cat /proc/uptime)"
@@ -60,7 +60,7 @@ install_artifact() {
     hash_is "$2" "$4" || { echo "A7C_V50_BAD_COPY $1"; exit 0; }
 }
 
-install_artifact core.bin          "$RAM/mlv2/core.bin"         644 b04154aefd95cf86994b870f52034f5b66786a41b8d743e3dd472765cb830d2f
+install_artifact core.bin          "$RAM/mlv2/core.bin"         644 95db3be726583db2713f381a9e3aef210585172eac4cbc6adca3dbb48011d741
 install_artifact mlv2.req          "$RAM/mlv2.req"              644 eb695f15331cedb0bb83944df8ce5edb05a8b2aa5d634ef0c4bd4e29778ff83c
 install_artifact mlv2_guard        "$RAM/mlv2_guard"            700 f31dd44b4998af4787d807fc737c4656eec2463ab20742797ddf2be9459ca5b5
 install_artifact LookPicker.mod    "$RAM/mods/LookPicker.mod"   644 98f4b4738c35ee5670efc8a13a83bb19b6dbbbaa4444913f24b1c48087ed14de

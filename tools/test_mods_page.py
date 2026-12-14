@@ -1,19 +1,17 @@
 #!/usr/bin/env python
-"""End-to-end test of the V5.0 Mods page framework (module groups + planned modules).
+"""End-to-end test of the V5.0 Mods page framework (the flat module list).
 
 It runs the real core_init() of the built core inside Unicorn, then calls the
 real rebuild_view() and refresh_rows() and checks
 
-  * that the top level of the Mods page lists the groups of the V5.0 plan,
-  * that a group page lists the planned modules that are not installed,
-  * that the rendered rows carry the Chinese group labels, the "< Back" row,
-    the "未安装" state and the "on/total" counter of every group.
+  * that the top level of the Mods page lists every module of the V5.0 plan,
+    one per row and in the order of the registry,
+  * that the group level is gone: no group rows, no counters, no "< Back",
+  * that a planned module that is not installed yet keeps its row and shows
+    the state "未安装" next to its Chinese label.
 
 The firmware's set_text() is replaced by a stub that records the text, so the
-test sees exactly what the camera would draw.  The text is copied out of the
-guest memory *inside* the hook: the counter of a group row is built in a
-buffer that the next row reuses, so it must not be read after refresh_rows()
-returned.
+test sees exactly what the camera would draw.
 
 Usage:  python tools/test_mods_page.py [BUILD_DIR]
         BUILD_DIR defaults to .lab/builds/mlv2-a7c and must hold core.bin and core.elf.
@@ -216,13 +214,12 @@ def main(argv: list[str]) -> int:
 
     if "MLV2_REGISTRY" in syms:
         reg = syms["MLV2_REGISTRY"]
-        blob = bytes(uc.mem_read(CORE_BASE + reg, 5 * 56))
+        blob = bytes(uc.mem_read(CORE_BASE + reg, 6 * 48))
         print("registry @0x%x:" % reg)
-        for i in range(5):
-            e = blob[i * 56:(i + 1) * 56]
-            print("   name=%r label=%r group=%r" % (e[0:24].split(b"\x00")[0],
-                                                    e[24:48].split(b"\x00")[0],
-                                                    e[48:56].split(b"\x00")[0]))
+        for i in range(6):
+            e = blob[i * 48:(i + 1) * 48]
+            print("   name=%r label=%r" % (e[0:24].split(b"\x00")[0],
+                                           e[24:48].split(b"\x00")[0]))
     else:
         print("MLV2_REGISTRY symbol not found")
 
@@ -236,41 +233,30 @@ def main(argv: list[str]) -> int:
 
     call(CORE_BASE + syms["rebuild_view"], ctx, 0)
 
-    # The group block of the context: folder_count, view_count, the eight
-    # folder names and the view map.
+    # The view map of the context: one entry per row of the flat list.
+    # Before it sit the group block of the old layout: folder_count (0 now),
+    # view_count and the eight folder names that the flat page does not use.
     ctx_mem = bytes(uc.mem_read(ctx, 0x20000))   # the context is ~80 KiB
-    pattern = (b"\x03\x00\x00\x00\x03\x00\x00\x00" + b"image" + b"\x00" * 19 +
-               b"sound" + b"\x00" * 19 + b"input" + b"\x00" * 19 + b"\x00" * 120 +
-               b"\xfe\xff\xfd\xff\xfc\xff")
+    placeholders = b"".join(bytes([0x18 - k, 0xFC]) for k in range(6))   # -1000 .. -1005
+    pattern = (b"\x00\x00\x00\x00" + b"\x00\x00\x00" + b"\x00" * 192 + placeholders)
     at = ctx_mem.find(pattern)
-    check("the Mods page lists the three V5.0 groups in a fixed order", at >= 0,
-          "" if at >= 0 else "no group block found")
+    check("the Mods page holds the six planned modules in the registry order", at >= 0,
+          "" if at >= 0 else "no flat view map found")
     if at < 0:
         print("mmap log:", [(hex(a), s) for a, s in mmap_log])
-        hit = ctx_mem.find(b"image")
-        print("ctx=0x%08x  'image' at %s" % (ctx, hit))
-        if hit >= 0:
-            blob = ctx_mem[hit - 16:hit + 320]
-            print("dump:", blob.hex())
         print("FAILURES:", fails)
         return 1
-    view_map = ctx + at + 8 + 192
-    in_folder = view_map + 32
-    check("the top level holds three group entries",
-          struct.unpack_from("<3h", ctx_mem, at + 8 + 192) == (-2, -3, -4),
-          str(struct.unpack_from("<3h", ctx_mem, at + 8 + 192)))
-
-    # enter the first group (the image group)
-    uc.mem_write(in_folder, b"\x01")
-    call(CORE_BASE + syms["rebuild_view"], ctx, 0)
-    vm = bytes(uc.mem_read(view_map, 8))
-    check("the image group lists < Back and the three planned modules",
-          struct.unpack("<4h", vm) == (-1, -1000, -1001, -1002), vm.hex())
+        return 1
+    view_map = ctx + at + 200
+    check("the top level holds one row per planned module",
+          struct.unpack_from("<6h", ctx_mem, at + 200) ==
+          (-1000, -1001, -1002, -1003, -1004, -1005),
+          str(struct.unpack_from("<6h", ctx_mem, at + 200)))
 
     # no module of the plan is installed yet
-    if "registry_installed" in syms:
-        installed = [call(CORE_BASE + syms["registry_installed"], ctx, k) for k in range(5)]
-        check("no planned module is installed", not any(installed), str(installed))
+    if "registry_index" in syms:
+        installed = [call(CORE_BASE + syms["registry_index"], ctx, k) for k in range(6)]
+        check("no planned module is installed", all(i == 0xFFFFFFFF for i in installed), str(installed))
 
     def render():
         drawn.clear()
@@ -279,33 +265,25 @@ def main(argv: list[str]) -> int:
 
     uc.mem_write(MENU + 0x1F0, struct.pack("<I", 7))
     uc.mem_write(MENU + 0x1F4, struct.pack("<I", 1))
-    uc.mem_write(in_folder, b"\x00")
     call(CORE_BASE + syms["rebuild_view"], ctx, 0)
     rows = render()
-    print("--- top level rows ---")
+    print("--- flat rows ---")
     for row in rows:
         print("    " + row)
-    check("the top level is titled Mods", bool(rows) and rows[0] == "Mods", str(rows[:1]))
-    check("the group rows carry the Chinese labels",
-          "画面" in rows and "声音" in rows and "操控" in rows, str(rows))
-    check("the image group counts its three planned modules", "0/3 >" in rows, str(rows))
-    check("the sound and input groups count their one planned module",
-          rows.count("0/1 >") == 2, str(rows))
-    check("every group row shows its own counter",
-          rows[1:8] == ["画面", "0/3 >", "声音", "0/1 >", "操控", "0/1 >"], str(rows[1:8]))
-
-    uc.mem_write(in_folder, b"\x01")
-    call(CORE_BASE + syms["rebuild_view"], ctx, 0)
-    rows = render()
-    print("--- image group rows ---")
-    for row in rows:
-        print("    " + row)
-    check("the group page is titled 画面", bool(rows) and rows[0] == "画面", str(rows[:1]))
-    check("the group page has a < Back row", "< Back" in rows, str(rows))
-    check("the planned modules are shown as 未安装",
-          rows.count("未安装") == 3, str(rows))
+    check("the list is titled Mods", bool(rows) and rows[0] == "Mods", str(rows[:1]))
+    check("every module of the plan has its own row",
+          rows.count("未安装") == 6, str(rows))
     check("the planned modules carry their Chinese labels",
-          "滤镜与外观" in rows and "对焦包围" in rows and "屏幕校色" in rows, str(rows))
+          rows[1::2] == ["滤镜与外观", "构图裁切",
+                          "对焦包围", "快门音效",
+                          "屏幕校色", "菜单触控"],
+          str(rows[1::2]))
+    check("the flat list has no group level",
+          "< Back" not in rows and "画面" not in rows and
+          "声音" not in rows and "操控" not in rows and
+          "其他" not in rows, str(rows))
+    check("the flat list has no group counters",
+          not any(r.endswith(">") for r in rows), str(rows))
 
     print()
     print("FAILURES:", fails if fails else "none")

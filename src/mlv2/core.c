@@ -55,7 +55,7 @@ typedef struct {
     char     name[32];
     char     path[80];
     char     folder[24];
-    char     group[24];   /* the V5.0 group of the module (see MLV2_REGISTRY) */
+    char     group[24];   /* kept for the context layout; the page is flat now */
     uint32_t fnv;
     uint8_t  kind, enabled, invalid, flags;
     uint8_t  hook_count, present, stale, off_called;
@@ -96,11 +96,11 @@ typedef struct {
     Mod      tmp;
     uint32_t scan_count;
     uint8_t  scan_buf[512];
-    uint32_t folder_count, view_count;
+    uint32_t folder_count, view_count;   /* folder_* is kept for the context layout */
     char     folder_names[MAX_FOLDERS][24];
     int16_t  view_map[MAX_MODS];
-    uint8_t  in_folder;
-    char     group_val[6][16];   /* the value column of a group row (must outlive refresh_rows) */
+    uint8_t  in_folder;          /* kept for the context layout; the page is flat now */
+    char     group_val[6][16];   /* kept for the context layout; the page is flat now */
     void **original_children;
     int32_t original_child_count;
 } Ctx;
@@ -944,12 +944,14 @@ static int has_submenu(const Mod *m) {
 
 /* ---------------- V5.0 module registry ----------------
  *
- * The Mods page is not a file list any more: it is built from this table. The
- * registry owns the group of every module and the modules that V5.0 plans but
- * has not shipped yet - those show up as "未安装", so the page shows the whole
- * plan instead of only what happens to be on the card.
+ * The Mods page is flat: every module is one row, there is no group level and
+ * no second page. The registry fixes the order of the rows and the Chinese
+ * label of every module of the V5.0 plan. A module that is installed but not
+ * listed in the registry is appended after the planned ones, in the order the
+ * scan produced.
  *
- * A module that is installed but not listed lands in the group "misc".
+ * A planned module that is not on the card keeps its row and shows the state
+ * "未安装", so every user sees the same list of rows.
  *
  * Adding a module to V5.0 is therefore: drop the .mod file next to the others
  * and add one line here. No other code has to change.
@@ -957,33 +959,17 @@ static int has_submenu(const Mod *m) {
 typedef struct {
     char name[24];   /* the file base name of the module */
     char label[24];  /* the Chinese label shown in the page */
-    char group[8];   /* the group id */
 } Registry;
 
 static const Registry MLV2_REGISTRY[] = {
-    { "LookPicker.mod",    "滤镜与外观", "image" },
-    { "FocusBracket.mod",  "对焦包围",   "image" },
-    { "ScreenCal.mod",     "屏幕校色",   "image" },
-    { "MenuTouchFull.mod", "菜单触控",   "input" },
+    { "LookPicker.mod",    "滤镜与外观" },
+    { "AspectCrop.mod",    "构图裁切" },
+    { "FocusBracket.mod",  "对焦包围" },
+    { "ShutterSound.mod",  "快门音效" },
+    { "ScreenCal.mod",     "屏幕校色" },
+    { "MenuTouchFull.mod", "菜单触控" },
 };
 #define MLV2_REGISTRY_N ((uint32_t)(sizeof(MLV2_REGISTRY) / sizeof(MLV2_REGISTRY[0])))
-
-/* Copy a short string without reading past its end. */
-static void copy_str(char *dst, uint32_t cap, const char *src) {
-    uint32_t i = 0;
-    for (; i + 1u < cap && src[i]; i++) dst[i] = src[i];
-    dst[i] = 0;
-}
-
-/* The group of a module: the registry first, then the directory folder it was
- * dropped into, then "misc". */
-static const char *module_group(const Mod *m) {
-    const char *base = base_name(m->path);
-    for (uint32_t k = 0; k < MLV2_REGISTRY_N; k++)
-        if (!ml_strcmp(MLV2_REGISTRY[k].name, base)) return MLV2_REGISTRY[k].group;
-    if (m->folder[0]) return m->folder;
-    return "misc";
-}
 
 /* The label of a module: the registry label, or the name the module carries. */
 static const char *module_label(const Mod *m) {
@@ -993,94 +979,29 @@ static const char *module_label(const Mod *m) {
     return m->name;
 }
 
-/* Is the planned module k installed? */
-static int registry_installed(const Ctx *c, uint32_t k) {
+/* The index of the planned module k, or -1 when it is not installed. */
+__attribute__((noinline, used)) static int registry_index(const Ctx *c, uint32_t k) {
     for (uint32_t i = 0; i < c->mod_count; i++)
-        if (!ml_strcmp(base_name(c->mods[i].path), MLV2_REGISTRY[k].name)) return 1;
-    return 0;
-}
-
-/* The Chinese label of a group id. */
-static const char *group_label(const char *group) {
-    if (!ml_strcmp(group, "image")) return "画面";
-    if (!ml_strcmp(group, "sound")) return "声音";
-    if (!ml_strcmp(group, "input")) return "操控";
-    if (!ml_strcmp(group, "tool"))  return "工具";
-    if (!ml_strcmp(group, "misc"))  return "其他";
-    return group;
-}
-
-/* The fixed order of the groups, so the page never depends on the scan order. */
-static int group_rank(const char *group) {
-    if (!ml_strcmp(group, "image")) return 0;
-    if (!ml_strcmp(group, "sound")) return 1;
-    if (!ml_strcmp(group, "input")) return 2;
-    if (!ml_strcmp(group, "tool"))  return 3;
-    return 4;
-}
-
-/* Write an unsigned number into a string. */
-static uint32_t fmt_u32(char *dst, uint32_t pos, uint32_t v) {
-    char tmp[12];
-    uint32_t n = 0;
-    if (!v) tmp[n++] = '0';
-    while (v) {
-        uint32_t q = v / 10u;
-        tmp[n++] = (char)('0' + (v - q * 10u));
-        v = q;
-    }
-    while (n) dst[pos++] = tmp[--n];
-    return pos;
+        if (!ml_strcmp(base_name(c->mods[i].path), MLV2_REGISTRY[k].name)) return (int)i;
+    return -1;
 }
 
 /* ---------------- menu tree ---------------- */
-static void rebuild_view(Ctx *c) {
-    /* The group of every module. */
-    for (uint32_t i = 0; i < c->mod_count; i++)
-        copy_str(c->mods[i].group, sizeof(c->mods[i].group), module_group(&c->mods[i]));
-    /* The groups: every group that holds an installed module or a planned one. */
-    c->folder_count = 0;
-    for (uint32_t i = 0; i < c->mod_count; i++) {
-        const char *f = c->mods[i].group;
-        if (!f[0]) continue;
-        int seen = 0;
-        for (uint32_t k = 0; k < c->folder_count; k++)
-            if (!ml_strcmp(c->folder_names[k], f)) seen = 1;
-        if (!seen && c->folder_count < MAX_FOLDERS)
-            copy_str(c->folder_names[c->folder_count++], 24u, f);
-    }
-    for (uint32_t k = 0; k < MLV2_REGISTRY_N; k++) {
-        if (registry_installed(c, k)) continue;
-        const char *g = MLV2_REGISTRY[k].group;
-        int seen = 0;
-        for (uint32_t f = 0; f < c->folder_count; f++)
-            if (!ml_strcmp(c->folder_names[f], g)) seen = 1;
-        if (!seen && c->folder_count < MAX_FOLDERS)
-            copy_str(c->folder_names[c->folder_count++], 24u, g);
-    }
-    /* A fixed group order, so the page never depends on the scan order. */
-    for (uint32_t i = 1; i < c->folder_count; i++)
-        for (uint32_t k = i; k > 0 && group_rank(c->folder_names[k]) < group_rank(c->folder_names[k - 1]); k--) {
-            char tmp[24];
-            ml_memcpy(tmp, c->folder_names[k], 24u);
-            ml_memcpy(c->folder_names[k], c->folder_names[k - 1], 24u);
-            ml_memcpy(c->folder_names[k - 1], tmp, 24u);
-        }
-    if (c->in_folder > c->folder_count) c->in_folder = 0;
+__attribute__((noinline, used)) static void rebuild_view(Ctx *c) {
     uint32_t n = 0;
-    if (!c->in_folder) {
-        /* The top level lists the groups. */
-        for (uint32_t f = 0; f < c->folder_count && n < MAX_MODS; f++)
-            c->view_map[n++] = (int16_t)(-(int16_t)(f + 2u));
-    } else {
-        const char *fname = c->folder_names[c->in_folder - 1u];
-        c->view_map[n++] = -1;   /* < Back */
-        for (uint32_t i = 0; i < c->mod_count && n < MAX_MODS; i++)
-            if (!ml_strcmp(c->mods[i].group, fname)) c->view_map[n++] = (int16_t)i;
-        /* The planned modules of this group that are not installed yet. */
-        for (uint32_t k = 0; k < MLV2_REGISTRY_N && n < MAX_MODS; k++)
-            if (!ml_strcmp(MLV2_REGISTRY[k].group, fname) && !registry_installed(c, k))
-                c->view_map[n++] = (int16_t)(-1000 - (int32_t)k);
+    /* The planned modules first, in the order of the registry. A planned module
+     * that is not installed yet keeps its row and shows the state "未安装". */
+    for (uint32_t k = 0; k < MLV2_REGISTRY_N && n < MAX_MODS; k++) {
+        int at = registry_index(c, k);
+        if (at >= 0) c->view_map[n++] = (int16_t)at;
+        else c->view_map[n++] = (int16_t)(-1000 - (int32_t)k);
+    }
+    /* Modules that are not part of the plan follow, in the order of the scan. */
+    for (uint32_t i = 0; i < c->mod_count && n < MAX_MODS; i++) {
+        int planned = 0;
+        for (uint32_t k = 0; k < MLV2_REGISTRY_N; k++)
+            if (!ml_strcmp(base_name(c->mods[i].path), MLV2_REGISTRY[k].name)) { planned = 1; break; }
+        if (!planned) c->view_map[n++] = (int16_t)i;
     }
     c->view_count = n;
 }
@@ -1251,7 +1172,6 @@ static uint32_t core_before_set_root(uint32_t menu, uint32_t root_addr) {
         vtable_bind(c);
     }
     process_reload(c);
-    c->in_folder = 0;
     rescan(c);
     rebuild_view(c);
     for (uint32_t i = 0; i < c->mod_count; i++) {
@@ -1403,42 +1323,16 @@ static void refresh_rows(Ctx *c, uint32_t menu, int clear_unused) {
         }
         return;
     }
-    set_text((void *)(menu + 0x5470u),
-             c->in_folder ? group_label(c->folder_names[c->in_folder - 1u]) : "Mods");
+    set_text((void *)(menu + 0x5470u), "Mods");
     for (uint32_t r = 0; r < 6u; r++) {
         uint32_t btn = menu + 0x9350u + r * 0x1118u, idx = base + r;
         if (idx < c->view_count) {
             int16_t v = c->view_map[idx];
-            if (v == -1) {
-                set_text((void *)(btn + 0x7c8u), "< Back");
-                set_text((void *)(btn + 0xb60u), "");
-            } else if (v <= -1000) {
+            if (v <= -1000) {
                 /* A module of the V5.0 plan that is not installed yet. */
                 uint32_t k = (uint32_t)(-v - 1000);
                 set_text((void *)(btn + 0x7c8u), MLV2_REGISTRY[k].label);
                 set_text((void *)(btn + 0xb60u), "未安装");
-            } else if (v <= -2) {
-                /* A group: how many of its modules are on, how many it holds. */
-                const char *fname = c->folder_names[(uint32_t)(-v - 2)];
-                uint32_t on = 0, total = 0;
-                for (uint32_t i = 0; i < c->mod_count; i++)
-                    if (!ml_strcmp(c->mods[i].group, fname)) {
-                        total++;
-                        if (c->mods[i].enabled) on++;
-                    }
-                for (uint32_t k = 0; k < MLV2_REGISTRY_N; k++)
-                    if (!ml_strcmp(MLV2_REGISTRY[k].group, fname) && !registry_installed(c, k)) total++;
-                /* The value must outlive this function: the firmware may read the
-                 * text later, so it lives in the context and not on the stack. */
-                char *val = c->group_val[r];
-                uint32_t p = fmt_u32(val, 0, on);
-                val[p++] = '/';
-                p = fmt_u32(val, p, total);
-                val[p++] = ' ';
-                val[p++] = '>';
-                val[p] = 0;
-                set_text((void *)(btn + 0x7c8u), group_label(fname));
-                set_text((void *)(btn + 0xb60u), val);
             } else {
                 set_text((void *)(btn + 0x7c8u), module_label(&c->mods[v]));
                 set_text((void *)(btn + 0xb60u), state_text_top(&c->mods[v]));
@@ -1776,14 +1670,6 @@ static int core_before_enter(uint32_t menu, uint32_t leaf) {
     if (v <= -1000) {
         /* A planned module that is not installed: there is nothing to start. */
         ml_log("mod_missing", (uint32_t)(-v - 1000));
-        return 0;
-    }
-    if (v < 0) {
-        c->in_folder = (v == -1) ? 0u : (uint8_t)(-v - 1);
-        *(volatile uint32_t *)(menu + 0x1f4u) = 1u;
-        rebuild_view(c);
-        build_tree(c);
-        refresh_rows(c, menu, 1);
         return 0;
     }
     Mod *m = &c->mods[v];

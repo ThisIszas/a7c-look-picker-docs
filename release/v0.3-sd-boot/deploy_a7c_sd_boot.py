@@ -114,7 +114,7 @@ class SdFileSpec:
     expected_sha256: str
 
 
-# Locked Stage 2.3.1 Boot Shell payloads (6 files, 64,088 B total)
+# Locked Stage 2.3.1 Boot Shell payloads (6 files, 65,248 B total)
 BOOT_SHELL_ARTIFACTS: tuple[BootArtifactSpec, ...] = (
     BootArtifactSpec(
         rel_src="payloads/boot_shell/a7c_preload.so",
@@ -134,15 +134,15 @@ BOOT_SHELL_ARTIFACTS: tuple[BootArtifactSpec, ...] = (
         rel_src="payloads/boot_shell/core.bin",
         camera_dest="/setting/a7c_boot/core.bin",
         mode="644",
-        expected_bytes=13816,
-        expected_sha256="1aa2cf7c56074a6eb5189587d4db5c13d206bb3e1911027095c3d5c2e58829d3",
+        expected_bytes=14964,
+        expected_sha256="95db3be726583db2713f381a9e3aef210585172eac4cbc6adca3dbb48011d741",
     ),
     BootArtifactSpec(
         rel_src="payloads/boot_shell/mlv2.req",
         camera_dest="/setting/a7c_boot/mlv2.req",
         mode="644",
-        expected_bytes=1204,
-        expected_sha256="c82c08ae6ad6694d369d795d9e041574ab8496afc23b1c21e83b88c01c2a2e1e",
+        expected_bytes=1216,
+        expected_sha256="eb695f15331cedb0bb83944df8ce5edb05a8b2aa5d634ef0c4bd4e29778ff83c",
     ),
     BootArtifactSpec(
         rel_src="payloads/boot_shell/mlv2_guard",

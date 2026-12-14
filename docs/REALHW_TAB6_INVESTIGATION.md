@@ -516,3 +516,47 @@ apply_slot xxxxxx0a00                ← 全部 apply rc=0
 * 装机全程只有 `deploy_a7c_beta.py --mode <...>`，没有自编机身命令；
   唯一的机身 shell 是 V3 仓库自带的 `tools/body_shell.py`。
 * 审计日志（deploy / status / check-only）留在 `D:/Minimax/_scratch/a7c-beta-logs/`。
+
+## 8. 第 7 页 `Mods` 菜单统一为「全平铺」（V5.0 二次重发）
+
+### 8.1 现象
+
+同一个 `v5.0` 发布，有人的第 7 页是**分组的**（顶层「画面 / 声音 / 操控 / 工具 / 其他」，点进去才看到模块），有人的是**全平铺**的（顶层直接列出所有模块）。
+
+### 8.2 根因：两个 `core.bin` 并存
+
+第 7 页菜单的本体就是 `core.bin`。仓库里同时存在两份：
+
+| 发布包 | 载荷路径 | 大小 | sha256 前缀 | 形态 |
+| --- | --- | --- | --- | --- |
+| `ram.zip`（`release/beta-stage1-ram/`） | `payloads/01_loader/core.bin` | 16,080 B | `b04154ae` | **有分类**（画面/声音/操控/工具/其他） |
+| `sd-boot.zip`（`release/v0.3-sd-boot/`） | `payloads/boot_shell/core.bin` | 13,816 B | `1aa2cf7c` | **全平铺** |
+
+字节级证据：16,080 B 那份含 5 个分组 id（`image/sound/input/tool/misc`）、中文组标签、占位行「未安装」与 `on/total` 计数；13,816 B 那份**一个分组 id、一个中文分组标签都没有**。后者与上游 v0.5.0 的 `release/v0.3-sd-boot/payloads/boot_shell/core.bin` **逐字节相同** —— 也就是说，SD 卡自启包里那份第 7 页加载器**从未同步过我们的框架**。
+
+刷纯 RAM 包的人跑我们自研那份（有分组）；走 SD 卡自启链的人跑上游那份（平铺）。真机状态日志也能对上：`/tmp_bt/mlv2/core.bin` 是 13,816 B、同目录有 `sd-managed` 标记，说明机身装的是 SD-boot 持久链。
+
+### 8.3 决策与实现
+
+**决策：统一成全平铺**（而不是反过来把 RAM 包改成分组），这样所有刷库用户看到的界面形态完全一致。
+
+实现（`src/mlv2/core.c`）：
+
+- 注册表 `MLV2_REGISTRY[]` 从 `{文件基名, 中文标签, 组 id}` 改成 `{文件基名, 中文标签}`：只决定**行顺序**与**中文标签**，不再有组。
+- `rebuild_view()` 顶层直接按注册表顺序平铺：装了的排模块索引，没装的排占位行（`-1000-k`）；不在注册表里的模块按扫描顺序追加在后面。
+- 删除分组导航：`group_label()` / `group_rank()` / `module_group()` / `fmt_u32()` / 组内子页 / `< Back` 行 / `on/total` 计数列。
+- `Ctx` 结构**保持原布局不变**（`group` / `group_val` / `folder_names` 等字段只保留不写），因此 `CTX_VERSION` 不变、旧上下文仍可被接管，不需要迁移路径。
+- `rebuild_view()` / `registry_index()` 加 `noinline, used`：`-Os` 会把小函数内联掉，端到端测试要用它们的符号。
+
+### 8.4 结果与验收
+
+两个发布包现在装的是**同一份 loader**：
+
+| 文件 | 大小 | sha256 |
+| --- | --- | --- |
+| `core.bin` | 14,964 B | `95db3be7…` |
+| `mlv2.req` | 1,216 B | `eb695f15…` |
+
+离线验收（`tools/test_mods_page.py`，Unicorn 端到端，跑真实的 `core_init` / `rebuild_view` / `refresh_rows`）渲染出：
+`Mods / 滤镜与外观 / 未安装 / 构图裁切 / 未安装 / 对焦包围 / 未安装 / 快门音效 / 未安装 / 屏幕校色 / 未安装 / 菜单触控 / 未安装`，
+并断言页面上**没有**分组行、计数列与 `< Back`。`tools/verify_elf_abi.py --mode exec` 通过；两个包的 `--mode verify-local` 与 `tests/test_payload_pins.py` 全绿。

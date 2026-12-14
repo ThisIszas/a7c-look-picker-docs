@@ -98,7 +98,7 @@ python -m venv .venv
 
 ## Step 5：安装 / 升级机身引导壳（`--mode install`）
 
-向用户说明本次仅把已校验的 6 件套（`64,088 B`）写入 `/setting/a7c_boot/` 与 `/etc/ld.so.preload` 并全部回读验证 SHA-256（不修改 `/usr` 或系统分区，随时可 `--mode uninstall`），获得明确确认后运行：
+向用户说明本次仅把已校验的 6 件套（`65,248 B`）写入 `/setting/a7c_boot/` 与 `/etc/ld.so.preload` 并全部回读验证 SHA-256（不修改 `/usr` 或系统分区，随时可 `--mode uninstall`），获得明确确认后运行：
 
 ```powershell
 .\.venv\Scripts\python.exe -B deploy_a7c_sd_boot.py --mode install --confirm-install --usb-backend auto
