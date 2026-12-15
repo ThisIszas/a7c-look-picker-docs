@@ -1,4 +1,4 @@
-# Sony α7C (ILCE-7C) 伪7C 纯 RAM 插件 · V5.0 发布说明
+# Sony α7C (ILCE-7C) V5.0 发布说明
 
 > **本发布基于上游** [waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)
 > **许可证**：PolyForm Noncommercial License 1.0.0（严禁任何商业用途）
@@ -51,7 +51,7 @@ V5.0 在上游 v0.5.0 的 SD-Boot 底座之上完成。**底座没动，替换�
 
 **卡上最终形态（真机验收通过，导入页顺序 1–10 正确、中文文件名显示正常）**：
 
-> ✅ **公开仓随附的就是全部 10 包 / 98 款**：`release/v5.0-payload/ZVC/` 共 **10 包 / 98 款**，与卡片完全一致，开箱即完整 10 包。
+> ✅ **装完即完整**：`a7c-open-plugin-v5.0-sd-boot.zip` 的 `sd_card_files/ZVC/` 已自带全部 **10 包 / 98 款**，无需另外下载；`a7c-open-plugin-v5.0-card-overlay.zip` 是同一批包的独立副本，供只换卡 / 只补滤镜的人使用。
 
 | # | 包名 | 款数 | 来源 |
 | --- | --- | --- | --- |
@@ -125,10 +125,10 @@ V5.0 在上游 v0.5.0 的 SD-Boot 底座之上完成。**底座没动，替换�
 
 | 维度 | 上游 v0.5.0 | 本项目 V5.0 |
 | --- | --- | --- |
-| **底座形态** | SD-Boot（闪存 6 文件 + 卡上 5 mod） | **完全沿用**，底座未改 |
+| **底座形态** | SD-Boot（闪存 6 文件 + 卡上 5 mod） | **完全沿用**底座，卡面扩到 6 mod + 10 个滤镜包 |
 | **模块数** | 5 个 mod | 6 个 mod（+ **FocusBracket 对焦包围**） |
 | **内置 LUT** | 上游 18 档 | **我们优化过的 18 档**（同简称表） |
-| **/ZVC/ 包** | 1 个扩展包 / 11 款 | **10 个包 / 98 款**（含 3 套自建） |
+| **/ZVC/ 包** | 1 个扩展包 / 11 款 | **10 个包 / 98 款**（含 3 套自建），随 sd-boot 包一起下发 |
 | **包名** | 英文原名 | **中文品牌名**，顺序固定 |
 | **LUT 构建器** | 只提供 `a7c_pack_lut_bundle.py`（格式转换） | 追加**三套自建构图流水线** + 去重/定域方法论 |
 | **部署模式** | 10 个 | **15 个**，含拆链与 /tmp 清理 |
@@ -146,16 +146,35 @@ V5.0 在上游 v0.5.0 的 SD-Boot 底座之上完成。**底座没动，替换�
 
 - 机身：**Sony α7C（ILCE-7C）**，原厂固件 **2.00**（低于 2.00 请先按第一节升级）
 - 一张 **FAT32 或 exFAT** 的 SD 卡（容量不限；`>2 GiB` 的卡已实测支持）
-- Windows：Python 3.8+；macOS/Linux 同样可用（纯 RAM 部署）
+- **相机设置（必做）**：`MENU → 网络 → 蓝牙设置 → 蓝牙功能 = 开`、`飞行模式 = 关`、`MENU → 设置 → USB 连接 = 大容量存储器`
+  - ⚠️ `/tmp_bt`（1 MiB 内存盘）由原厂蓝牙服务**按需挂载**：蓝牙没开或开着飞行模式时它根本不存在，部署器会报 `[ACTION_NEEDED] /tmp_bt is NOT mounted` 并中止。使用期间请保持蓝牙开启。
+- 一个**电脑 SD 卡读卡器**：装完 Zadig 驱动后相机直连电脑不再当 U 盘，**必须先写卡、再装机身引导**
+- 电脑：Windows + Python 3.10+（macOS / Linux 同样可用，命令行路径见包内 `MANUAL_INSTALL.md`）
 
 ### 4.2 两种安装形态，请选一种
 
-#### 形态 A：纯 RAM（推荐，零固件写入）
+#### 形态 A：持久开机链（**推荐**，开机自动出现 `Mods` 页，重启不失效）
 
-**全程不写机身闪存**，拔电池 30 秒即 100% 恢复原厂状态。
+下载 **`a7c-open-plugin-v5.0-sd-boot.zip`** 并解压。卡面自带 **6 个模块 + 10 个滤镜包 / 98 款**，装完即完整。
 
-1. 下载本仓库的 `release/beta-stage1-ram/` 目录。
-2. Windows 用户直接跑 `install_windows.bat`，或手动：
+```bash
+python -B deploy_a7c_sd_boot.py --mode verify-local                # 离线自检，不接相机
+python -B deploy_a7c_sd_boot.py --mode prepare-sd --sd-dir F:      # 用读卡器写卡
+python -B deploy_a7c_sd_boot.py --mode check-only --usb-backend auto
+python -B deploy_a7c_sd_boot.py --mode install --confirm-install --usb-backend auto
+```
+
+- Windows 可直接双击包内的 **`install_windows.bat`**，按数字菜单走 `[1] → [2] → [3] → [4]`。
+- **会写入机身 eMMC 闪存**：仅 `/setting/a7c_boot/` 下 6 个引导文件（`64,088 B`）与 `/etc/ld.so.preload` 一行，逐个回读校验 SHA-256；不碰 `/usr`、`/system` 或任何固件分区，随时 `--mode uninstall` 彻底还原。
+- 装完冷启动：关机 → **拔电池静置 30 秒以上** → 装回开机 → 等 10–20 秒 → **普通按一下 MENU** → 第 7 页 `★ (Mods)`。
+- 完整步骤（含两阶段 Zadig 驱动）见包内 `DEPLOY_FOR_AGENT.md` / `MANUAL_INSTALL.md`。
+
+#### 形态 B：纯 RAM（**仅试玩 / 调试，关机或拔电池即失效**）
+
+**全程不写机身闪存**，但也**不会持久**：`/tmp_bt` 是内存盘，**关机、拔电池或重启之后，第 7 页 `Mods` 与全部模块都会消失**，必须重新连电脑再部署一次。
+
+1. 下载 **`a7c-open-plugin-v5.0-ram.zip`** 并解压（⚠️ 该包**不含任何滤镜包**）。
+2. 手动依次执行（该包内**没有** `install_windows.bat`）：
 
    ```bash
    python deploy_a7c_beta.py --mode verify-local
@@ -165,27 +184,20 @@ V5.0 在上游 v0.5.0 的 SD-Boot 底座之上完成。**底座没动，替换�
 
    > 三步必须按顺序跑。`check-only` 与 `deploy` 之前会先向你确认；USB 一次插线只够一个会话，中途不要强杀进程（`mlv2_guard install` 需 30–120 秒，终端超时设 ≥180 秒）。
 
-3. **Windows 需要两阶段 Zadig 绑驱动**：`054C:0D29` 与 `054C:0D36` / `054C:0336` 都绑到 `libusb-win32`。
-4. 冷启动：关机 → **拔电池静置 30 秒以上** → 装回开机 → 等 10–20 秒 → **普通按一下 MENU** → 第 7 页 `★ (Mods)`。
+3. **Windows 需要两阶段 Zadig 绑驱动**：`054C:0D29` 与 `054C:0336` 都绑到 `libusb-win32`。
+4. 想要滤镜包得另下 `a7c-open-plugin-v5.0-card-overlay.zip`，把 `ZVC/*.bin` 手动拷到 SD 卡根目录的 `/ZVC/`。
 
-#### 形态 B：持久开机链（可选，会写 eMMC）
+> **不要再用 `install-v50-chain` / `enable-boot-hook` 这条自研持久链**：本项目已回滚到上游 SD-Boot 底座，该链不在本次发布的验收范围内，发布说明不再把它列为安装形态。
 
-需要开机自动出现 `Mods` 页签时使用。**会写入机身 eMMC 闪存**（`/etc/autoexec.sh`、`/tmp/a7c-v50*`、`/etc/ld.so.preload`），可随时回滚：
+### 4.3 滤镜包（SD 卡 `/ZVC/`）
 
-```bash
-python deploy_a7c_beta.py --mode install-v50-chain
-python deploy_a7c_beta.py --mode enable-boot-hook
-# 回滚：
-python deploy_a7c_beta.py --mode remove-v50-chain
-```
+**装形态 A 的人不用管这一步**：`sd-boot.zip` 的 `sd_card_files/ZVC/` 已自带全部 10 包 / 98 款，`--mode prepare-sd` 会一并写进卡里。
 
-> 固件锁白名单机制：`/etc/autoexec.sh` 的 sha256 不在 `FLASH_AUTOEXEC_KNOWN_SHA256` 里就拒写。`deploy` 模式**永不**触碰闪存。
+需要手动放包时（形态 B，或只想换卡补滤镜）：
 
-### 4.3 装滤镜包（SD 卡）
-
-1. SD 卡根目录建 `/ZVC/` 目录。
-2. 把 `.bin` 滤镜包放进 `/ZVC/`（**顶层**，不支持子目录；只认 `.bin`）。
-3. 机身冷启动 → `Mods` → `Look Picker` → `[导入]` 页 → 选包 → `OK` 载入。
+1. 下载 **`a7c-open-plugin-v5.0-card-overlay.zip`**，解压后把 `ZVC/*.bin` 拷到 SD 卡根目录的 `/ZVC/`（**顶层**，不支持子目录；只认 `.bin`）。
+2. 机身冷启动 → `Mods` → `Look Picker` → `[导入]` 页 → 选包 → `OK` 载入。
+3. 旧卡上若还留着 `ZVC/a7c_extra_11.bin`，它与新的 `ZVC/索尼理光扩展-11款.bin` **字节完全相同**，建议删掉旧的，避免导入页出现重复项。
 
 **自己制作滤镜包**（零依赖，MIT）：
 
@@ -208,6 +220,17 @@ python a7c_pack_lut_bundle.py inspect pack.bin
 4. `[微调]` 页可做 6 轴纯内存实时微调（对比度/高光/阴影/褪色/饱和度/强度），按槽位独立记忆，**绝不写 `Backup.bin`**。
 5. 拍完照按 `MENU` 收起侧栏 —— 当前滤镜继续在取景、JPG 拍照、录像中实时生效（RAW 保持原始底片）。
 
+### 4.5 四个发布资产各装什么（下载前先看这张表）
+
+| 资产 | 装到哪 | 内容 | 谁该下 |
+| --- | --- | --- | --- |
+| `a7c-open-plugin-v5.0-sd-boot.zip` | 机身 6 文件 + SD 卡 | 上游 SD-Boot 引导壳 + 卡面 **6 个 `.mod`** + **`ZVC/` 10 包 / 98 款** | **绝大多数人（推荐）** |
+| `a7c-open-plugin-v5.0-ram.zip` | 只写内存盘 `/tmp_bt` | 6 个 `.mod` + 自带 loader，**0 个滤镜包**，**重启即失效** | 只想临时试玩 / 调试 |
+| `a7c-open-plugin-v5.0-card-overlay.zip` | SD 卡 `/ZVC/` | 10 个 `.bin` 滤镜包 / 98 款 + `FocusBracket.mod` + `LookPicker.mod` | 只换卡、只补滤镜 |
+| `a7c-open-plugin-v5.0-optional-soft-skin.zip` | SD 卡 `/mods/` | `SoftSkinMenu.mod`（288 B，社区实验件） | 需要「柔肤效果」菜单项 |
+
+> 每个 zip 的 SHA-256 见同一 Release 页的 `SHA256SUMS.txt`。
+
 ---
 
 ## 五、已知限制与安全边界
@@ -219,7 +242,7 @@ python a7c_pack_lut_bundle.py inspect pack.bin
 | **触摸层限制** | a7C 触摸屏在索尼 RTOS `av-cam.bin` 层仅单点坐标转发，故为单指针点击 + 滑杆，无法实现双指缩放 |
 | **SD 卡位** | USB service mode 下机身 SD 卡不可见；读卡走读卡器，MTP 模式 PC 侧可见为 WPD 盘 |
 | **/ZVC/ 上限** | 12 个包 / 单包 18 款，超限静默丢弃 |
-| **还原原厂** | 纯 RAM 形态：关机拔电池静置 30 秒以上再装回 |
+| **还原原厂** | 纯 RAM 形态：关机拔电池静置 30 秒以上再装回；持久形态：`--mode uninstall` 后拔电池 30 秒，或在卡根放 0 字节 `A7C_OFF` 临时跳过 |
 
 ---
 
