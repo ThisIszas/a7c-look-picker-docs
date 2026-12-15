@@ -35,7 +35,7 @@
 
 ## 一、下载并解压发行压缩包
 
-1. 前往 [**GitHub Releases**](https://github.com/waisiwei17/sony-a7c-open-plugin/releases) 下载最新版的 **`a7c-open-plugin-v0.5.0-sd-boot.zip`**。
+1. 前往 [**GitHub Releases**](https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases) 下载最新版的 **`a7c-open-plugin-v5.0-sd-boot.zip`**。
 2. 将压缩包完整解压到一个**短路径、纯英文、无空格的文件夹**，例如：
    - Windows 示例：`C:\a7c-sd-boot\`
    - macOS / Linux 示例：`~/a7c-sd-boot/`
@@ -191,4 +191,4 @@ python -B deploy_a7c_sd_boot.py --mode install --confirm-install --usb-backend a
 | 退出码 `3`：`[CONFLICT_BLOCKED]` | 机身里留有其它第三方持久插件的自启配置。先按原项目方法彻底卸载并拔电池确认回到原厂 6 页签后再装本版。 |
 | 装完开机按 `MENU` 只有 6 页签 | ① 刚通电 10～20 秒内引导还在安全排队加载，退回拍摄界面等几秒再按 `MENU`；② 检查卡根目录是否存在 `/mods/MenuTouchFull.mod`、是否误放了 `A7C_OFF`、或蓝牙是否保持开启；③ 初次安装后是否拔过电池冷启 30 秒。 |
 
-> 仍有疑问？欢迎前往 **[`docs/UPGRADE_AND_FAQ.md`](UPGRADE_AND_FAQ.md)** 或提交 **[GitHub Issues](https://github.com/waisiwei17/sony-a7c-open-plugin/issues)**（提问请附带：所属用户类型、执行的步骤、终端完整报错截图与相机屏幕现象）。
+> 仍有疑问？欢迎前往 **[`docs/UPGRADE_AND_FAQ.md`](UPGRADE_AND_FAQ.md)** 或提交 **[GitHub Issues](https://github.com/harrisonzhenghanyu-web/a7c-look-picker/issues)**（提问请附带：所属用户类型、执行的步骤、终端完整报错截图与相机屏幕现象）。

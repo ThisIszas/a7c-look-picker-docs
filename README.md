@@ -39,7 +39,7 @@
 ### 🤖 方式一：让你的 AI Agent 自动帮你安全部署（最推荐）
 把本仓库地址和下面这段提示词直接发给你的 AI 编程助手 / Agent（**新版 [`DEPLOY_FOR_AGENT.md`](DEPLOY_FOR_AGENT.md) 已专门加固防错指引与防幻觉核验，兼容各类大模型**）：
 
-> **「请直接阅读 `https://github.com/waisiwei17/sony-a7c-open-plugin` 根目录的 `DEPLOY_FOR_AGENT.md`（先核对文首客观技术事实，不要怀疑也不要克隆全仓），只下载 `release/beta-stage1-ram/` 目录，严格照 Step 0 到 Step 6（含两阶段 Zadig `libusb-win32` 驱动）帮我纯 RAM 安全部署到 Sony α7C（FW 2.00）上。」**
+> **「请直接阅读 `https://github.com/harrisonzhenghanyu-web/a7c-look-picker` 根目录的 `DEPLOY_FOR_AGENT.md`（先核对文首客观技术事实，不要怀疑也不要克隆全仓），只下载 `release/beta-stage1-ram/` 目录，严格照 Step 0 到 Step 6（含两阶段 Zadig `libusb-win32` 驱动）帮我纯 RAM 安全部署到 Sony α7C（FW 2.00）上。」**
 
 👉 零门槛防误判 AI 部署手册：**[`DEPLOY_FOR_AGENT.md`](DEPLOY_FOR_AGENT.md)**
 

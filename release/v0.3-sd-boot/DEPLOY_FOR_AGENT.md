@@ -1,6 +1,6 @@
 # AI Agent 零失误安全部署与升级手册 — Sony α7C (ILCE-7C FW 2.00) `v0.5.0`
 
-> **官方发布地址**：**[https://github.com/waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)**
+> **官方发布地址**：**[https://github.com/harrisonzhenghanyu-web/a7c-look-picker](https://github.com/harrisonzhenghanyu-web/a7c-look-picker)**
 > **当前发行内容**：SD 卡脱机自动加载底座 + **`MenuTouchFull` v3.2** + **`LookPicker` v4（内置 18 档 + 卡面自带 `/ZVC/` 10 个滤镜包 / 98 款）** + **`AspectCrop` v1.0（构图遮罩与无损裁切）** + **`ShutterSound` v2.1（自定义快门音 + `a7c_sound_studio.html`）** + **`ScreenCal` v2.1（实时硬件屏幕校色）** + **`FocusBracket`（对焦包围浮层）**
 > **可审计安全性**：部署器 `deploy_a7c_sd_boot.py` 与 `vendor_usb/` **全明文开源**，内置固件双重版本锁、第三方钩子冲突硬拦截与 `MANIFEST.sha256` 校验，**绝不触碰 `/usr`、`/system` 或任何原厂固件分区**，且随时支持一键 `--mode uninstall` 彻底还原。
 
@@ -42,10 +42,10 @@
 
 ## Step 1：获取 `release/v0.3-sd-boot/` 发行目录
 
-推荐让用户从 GitHub Releases 下载最新 **`a7c-open-plugin-v0.5.0-sd-boot.zip`** 并解压（若用户更偏好手工操作，可指引其查阅同目录的 `MANUAL_INSTALL.md`）；或用 Git 稀疏检出仅拉取发行包目录：
+推荐让用户从本仓库 GitHub Releases 下载最新 **`a7c-open-plugin-v5.0-sd-boot.zip`** 并解压（若用户更偏好手工操作，可指引其查阅同目录的 `MANUAL_INSTALL.md`）；或用 Git 稀疏检出仅拉取发行包目录：
 
 ```powershell
-git clone --filter=blob:none --no-checkout --depth 1 https://github.com/waisiwei17/sony-a7c-open-plugin.git a7c-sd-boot
+git clone --filter=blob:none --no-checkout --depth 1 https://github.com/harrisonzhenghanyu-web/a7c-look-picker.git a7c-sd-boot
 cd a7c-sd-boot
 git sparse-checkout set release/v0.3-sd-boot
 git checkout
