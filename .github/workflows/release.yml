@@ -1,4 +1,4 @@
-name: Release V5.0 Bundle
+name: Release V5.x Bundle
 
 on:
   push:
@@ -67,11 +67,13 @@ jobs:
           dist = root / 'dist'
           dist.mkdir(exist_ok=True)
 
+          notes = 'RELEASE_V5.1.md' if tag.startswith('v5.1') else 'RELEASE_V5.0.md'
+
           def build(name, src, prefix, extra):
               out = dist / name
               with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
                   add_tree(zf, root / src, prefix)
-                  add_file(zf, root / 'RELEASE_V5.0.md', prefix + '/RELEASE_V5.0.md')
+                  add_file(zf, root / notes, prefix + '/' + notes)
                   for e in extra:
                       add_file(zf, root / e[0], e[1])
               print('built %s (%d bytes)' % (out, out.stat().st_size))
@@ -79,6 +81,8 @@ jobs:
           build('a7c-open-plugin-' + tag + '-ram.zip', 'release/beta-stage1-ram', 'beta-stage1-ram', [])
           build('a7c-open-plugin-' + tag + '-sd-boot.zip', 'release/v0.3-sd-boot', 'v0.3-sd-boot', [])
           build('a7c-open-plugin-' + tag + '-card-overlay.zip', 'release/v5.0-payload', 'v5.0-payload', [])
+          if tag.startswith('v5.1'):
+              build('a7c-open-plugin-' + tag + '-mist-overlay.zip', 'release/v5.1-payload', 'v5.1-payload', [])
           build('a7c-open-plugin-' + tag + '-optional-soft-skin.zip', 'experimental/soft_skin_menu_fw200', 'optional-soft-skin', [
               ('experimental/soft_skin_menu_fw200/SoftSkinMenu.mod', 'mods/SoftSkinMenu.mod'),
           ])
@@ -92,10 +96,18 @@ jobs:
           ZIP_RAM="a7c-open-plugin-${RELEASE_TAG}-ram.zip"
           ZIP_SD="a7c-open-plugin-${RELEASE_TAG}-sd-boot.zip"
           ZIP_OVL="a7c-open-plugin-${RELEASE_TAG}-card-overlay.zip"
+          ZIP_MIST="a7c-open-plugin-${RELEASE_TAG}-mist-overlay.zip"
           ZIP_OPT="a7c-open-plugin-${RELEASE_TAG}-optional-soft-skin.zip"
+          NOTES=RELEASE_V5.0.md
+          case "${RELEASE_TAG}" in
+            v5.1*) NOTES=RELEASE_V5.1.md ;;
+          esac
+          EXTRA=""
+          if [ -f "dist/${ZIP_MIST}" ]; then EXTRA="dist/${ZIP_MIST}"; fi
+          TITLE="Sony alpha7C FW 2.00 V${RELEASE_TAG#v} (${RELEASE_TAG})"
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
-            gh release upload "${RELEASE_TAG}" "dist/${ZIP_RAM}" "dist/${ZIP_SD}" "dist/${ZIP_OVL}" "dist/${ZIP_OPT}" dist/SHA256SUMS.txt --clobber
-            gh release edit "${RELEASE_TAG}" --draft=false --prerelease=false --latest --title "Sony alpha7C FW 2.00 V5.0 (${RELEASE_TAG})" --notes-file RELEASE_V5.0.md
+            gh release upload "${RELEASE_TAG}" "dist/${ZIP_RAM}" "dist/${ZIP_SD}" "dist/${ZIP_OVL}" ${EXTRA} "dist/${ZIP_OPT}" dist/SHA256SUMS.txt --clobber
+            gh release edit "${RELEASE_TAG}" --draft=false --prerelease=false --latest --title "${TITLE}" --notes-file "${NOTES}"
           else
-            gh release create "${RELEASE_TAG}" "dist/${ZIP_RAM}" "dist/${ZIP_SD}" "dist/${ZIP_OVL}" "dist/${ZIP_OPT}" dist/SHA256SUMS.txt --latest --title "Sony alpha7C FW 2.00 V5.0 (${RELEASE_TAG})" --notes-file RELEASE_V5.0.md
+            gh release create "${RELEASE_TAG}" "dist/${ZIP_RAM}" "dist/${ZIP_SD}" "dist/${ZIP_OVL}" ${EXTRA} "dist/${ZIP_OPT}" dist/SHA256SUMS.txt --latest --title "${TITLE}" --notes-file "${NOTES}"
           fi
