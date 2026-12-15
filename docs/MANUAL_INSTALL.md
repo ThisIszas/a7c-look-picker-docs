@@ -3,9 +3,6 @@
 > 💡 **提示**：如果你手头有 AI 编程助手（如 Cursor / Antigravity / Claude Code / Codex 等），我们依然更推荐直接把 [`DEPLOY_FOR_AGENT.md`](DEPLOY_FOR_AGENT.md) 交给 AI Agent，让它按步骤代跑命令并核对输出，最省心也不容易漏步。
 > 如果你更喜欢**自己手动操作**（无需借助任何 AI），完全按照本手册从上到下逐项执行即可。
 
-> ⚠️ **下载哪个包？** 本手册对应的是 **`a7c-open-plugin-v5.0-sd-boot.zip`（持久形态）** —— 装完后**重启依然有效**，第 7 页每次开机都在。
-> 同页还有一个 `a7c-open-plugin-v5.0-ram.zip`，那是**纯 RAM 调试包**：只写机身内存盘，**关机拔电池 30 秒就没了**。**日常使用请不要装那个。**
-
 ---
 
 ## 零、开始前必查的 4 项硬性条件
@@ -19,7 +16,7 @@
 2. **先确认自己属于「四类用户」中的哪一类**
    - **① 全新用户**（从未装过任何相机插件）：照本手册从头走一遍即可。
    - **② 本项目旧版纯 RAM 用户（`v0.1.x` / `v0.2.x`）**：你电脑的 Zadig 驱动**已经装好了，无需重装**！只需先拔下相机电池等 **30 秒**清空旧内存，再按本手册做「步骤二（写卡）+ 步骤三（免重装驱动直接体检）+ 步骤四（安装）」。卡内原有 `/ZVC/*.bin` 自用滤镜会自动保留。
-   - **③ 本项目 `v0.3.x` / `v0.4.0`（已装好 SD 引导壳）用户**：**完全无需连电脑、无需重新绑驱动、也无需重装底座！** 只需用读卡器把新版 `sd_card_files/mods/` 中的 **6 个 `.mod`** 覆写进 SD 卡 `\mods\`（或跑一次「步骤二」），插回相机**拔电池冷启动一次**即可用上 `FocusBracket`（对焦包围）、`ScreenCal`、`AspectCrop`、`ShutterSound`，并刷新为最新的 `LookPicker` v4。
+   - **③ 本项目 `v0.3.x` / `v0.4.0`（已装好 SD 引导壳）用户**：**完全无需连电脑、无需重新绑驱动、也无需重装底座！** 只需用读卡器把新版 `sd_card_files/mods/` 中的 5 个 `.mod` 覆写进 SD 卡 `\mods\`（或跑一次「步骤二」），插回相机**拔电池冷启动一次**即可用上 `ScreenCal`、`AspectCrop` 与 `ShutterSound`。
    - *(早期内测版用户再顺便跑一次「步骤四」覆盖更新机身引导壳即可。)*
    - **④ ⚠️ 曾装过「其它第三方持久开机自启版」的用户**：**必须先按原第三方项目的卸载方法彻底清除其自启钩子，并拔电池 30 秒冷启验证相机菜单回到纯净原厂 6 页签**，然后再开始本手册！本安装器检测到未知钩子残留会自动报错阻止（退出码 `3`），绝不强行叠加导致冲突。
 3. **准备硬件与相机设置**
@@ -38,7 +35,7 @@
 
 ## 一、下载并解压发行压缩包
 
-1. 前往 [**GitHub Releases**](https://github.com/harrisonzhenghanyu-web/a7c-look-picker/releases/tag/v5.0) 下载最新版的 **`a7c-open-plugin-v5.0-sd-boot.zip`**。
+1. 前往 [**GitHub Releases**](https://github.com/waisiwei17/sony-a7c-open-plugin/releases) 下载最新版的 **`a7c-open-plugin-v0.5.0-sd-boot.zip`**。
 2. 将压缩包完整解压到一个**短路径、纯英文、无空格的文件夹**，例如：
    - Windows 示例：`C:\a7c-sd-boot\`
    - macOS / Linux 示例：`~/a7c-sd-boot/`
@@ -48,7 +45,7 @@
    - `requirements.txt`（仅需 3 个最小依赖：`pyusb`、`libusb-package`、`pycryptodomex`）
    - `a7c_sound_studio.html`（离线浏览器快门音效转换工坊）
    - `payloads/boot_shell/`（共 6 个机身引导文件）
-   - `sd_card_files/`（内含 `mods/` **6 个 `.mod` 插件**：`MenuTouchFull`、`LookPicker`、`AspectCrop`、`FocusBracket`、`ShutterSound`、`ScreenCal`，以及 `ZVC/a7c_extra_11.bin` 扩展滤镜包）
+   - `sd_card_files/`（内含 `mods/` **5 个 `.mod` 插件**：`MenuTouchFull`、`LookPicker`、`AspectCrop`、`ShutterSound`、`ScreenCal`，以及 `ZVC/a7c_extra_11.bin` 扩展滤镜包）
 
 ---
 
@@ -61,7 +58,7 @@
 1. 进入解压目录 `C:\a7c-sd-boot\`，双击运行 **`install_windows.bat`**。
 2. 首次运行时，脚本会自动在当前目录创建 `.venv` 虚拟环境，并联网安装 `requirements.txt` 里的 3 个最小 USB 依赖（如果主源较慢会自动切换清华镜像重试）。
 3. 安装完成后会出现交互数字菜单，输入 **`1`** 并按回车（离线 SHA-256 与依赖自检）：
-   - 看到 **`[a7c-sd-boot] Local manifest PASS: 6 boot files (65248 B) + 6 SD files (144012 B)`** 与 **`[PASS] Offline payload SHA-256 + Python USB transport check succeeded`** 即表示本地文件与依赖 100% 完整，按任意键返回菜单。
+   - 看到 **`[a7c-sd-boot] Local manifest PASS: 6 boot files (64088 B) + 6 SD files (144012 B)`** 与 **`[PASS] Offline payload SHA-256 + Python USB transport check succeeded`** 即表示本地文件与依赖 100% 完整，按任意键返回菜单。
 
 ---
 
@@ -116,7 +113,7 @@
 
 1. 确认上一步体检 `Preflight PASS` 后，在 `install_windows.bat` 菜单输入 **`4`** 并按回车。
 2. 看到确认提示后，输入大写的 **`YES`** 并按回车。
-3. 等待几秒，终端会逐一上传 6 个引导文件（共计仅 `65,248 B`）并立刻逐字节回读校验 SHA-256。
+3. 等待几秒，终端会逐一上传 6 个引导文件（共计仅 `64,088 B`）并立刻逐字节回读校验 SHA-256。
 4. 看到 **`[PASS] install complete.`** 后，这一步就全部完成了！
 
 ---
@@ -127,7 +124,7 @@
 2. **打开电池仓门，拔出电池静置 30 秒以上**（非常重要！用于清除暖启动休眠缓存）。
 3. 确认刚写好的 SD 卡已插好、电池装回并开机。
 4. 开机后**静等约 10～20 秒**（此时直接拍照完全不受影响），然后按下相机 **`MENU`**：
-   - 顶部标签栏最右侧出现第 7 页 **`Mods`**，里面**一行一个模块平铺**：`滤镜与外观`（Look Picker）、`构图裁切`（Aspect Crop）、`对焦包围`（Focus Bracket）、`快门音效`（Shutter Sound）、`屏幕校色`（Screen Cal）、`菜单触控`（Menu Touch Full）；**没装的模块同样占一行，状态显示 `未安装`**；
+   - 顶部标签栏最右侧出现第 7 页 **`Mods`**，里面可见 `Menu Touch Full`、`Look Picker`、`Aspect Crop`、`快门音效` 与 **`屏幕校色`**；
    - 进入 **`屏幕校色`**（`ScreenCal`）默认启用 `01 标准自然`，可在取景或回放画面下用 `上/下`/拨轮切预设（含 `02 苹果通透` 等 5 档）、`左/右` 调 4 轴微调、`OK` 确认收起并保留效果，抬眼进 EVF 自动恢复原厂；
    - 进入 `Aspect Crop` 可体验 9 档自定义遮罩（默认 `65:24`）及可选无损裁切输出至 `SD:/CROP/`（建议搭配 U3/V30+ SD 卡）；
    - 进入 `快门音效` 可用 `◀▶` 切换内置 3 音色或 `SD:/SOUNDS/*.bin`（按 `OK` 试听，可通过随包 `a7c_sound_studio.html` 自制）；
@@ -192,70 +189,5 @@ python -B deploy_a7c_sd_boot.py --mode install --confirm-install --usb-backend a
 | `[ACTION_NEEDED] /tmp_bt is NOT mounted as rw tmpfs` | 相机当前没开蓝牙或开着飞行模式。拔线到相机设置：`蓝牙功能 = 开`、`飞行模式 = 关`，等 5 秒后再插线体检。 |
 | 退出码 `3`：`[CONFLICT_BLOCKED]` | 机身里留有其它第三方持久插件的自启配置。先按原项目方法彻底卸载并拔电池确认回到原厂 6 页签后再装本版。 |
 | 装完开机按 `MENU` 只有 6 页签 | ① 刚通电 10～20 秒内引导还在安全排队加载，退回拍摄界面等几秒再按 `MENU`；② 检查卡根目录是否存在 `/mods/MenuTouchFull.mod`、是否误放了 `A7C_OFF`、或蓝牙是否保持开启；③ 初次安装后是否拔过电池冷启 30 秒。 |
-
-## 六、第 7 页全是「未安装」怎么办（最常见的一次性故障）
-
-**现象**：第 7 页 `★ (Mods)` 出来了，形态也对（一行一个模块、没有分组），但 6 行右边**全是「未安装」**，点进去没有反应。
-
-**这说明引导壳与加载器都装好了**（第 7 页能出现就是证明），**只有 `.mod` 模块文件没到位**。
-
-### 为什么
-
-引导壳每次开机都会把 **SD 卡上的 `/mods/`** 目录拷进机身 `/tmp_bt/mods`，加载器只从 `/tmp_bt/mods` 找模块。
-所以卡上没有 `/mods/`（或者开机时拷贝失败），6 行就会全部显示「未安装」。
-
-> ⚠️ **V5.0 专属**：这一版换掉了上游那份 core（`core.bin` 13,816 B → 14,964 B），而**把卡上 `/mods/` 搬进机身的活儿本来是由上游 core 自己干的**（走机身 `libInfraFsys.so` 同步）。
-> 所以 **V5.0 的 sd-boot 包必须同时换掉引导壳守护进程**（`a7c_bootd.elf`），否则卡上写了 `mods/` 也一样全「未安装」—— 见下面第 4 条。
-
-### 四种常见原因
-
-| # | 原因 | 判断 | 解决 |
-| --- | --- | --- | --- |
-| 1 | **只装了引导壳，没写卡**（最常见） | 卡上没有 `mods/` 目录 | 用读卡器跑一次 `install_windows.bat` 的 `[2]`，或手动把 6 个 `.mod` 放进**卡根的 `mods/`** |
-| 2 | **写卡路径错了** | 卡根没有 `mods/`，而是 `v0.3-sd-boot/sd_card_files/mods/` | 不要把整个 zip 解到卡根；用 `[2]` 写卡，或手动把 `sd_card_files/mods` 里的 6 个 `.mod` 放到**卡根的 `mods/`** |
-| 3 | **开机时卡没插 / 读卡失败** | 卡里有 mods，但仍然全「未安装」 | 确认卡插到位、格式为 FAT32/exFAT，再冷启动一次 |
-| 4 | **V5.0 的引导壳守护进程还是上游那份** | 机身 `/setting/a7c_boot/a7c_bootd.elf` 是 16,528 B（上游原件）；本项目自研那份是 15,116 B | 跑 `install_windows.bat` 的 **`[8]`**（`--mode update-bootd --confirm-install`）换成自研守护进程，再**拔电池静置 30 秒**冷启动 |
-
-### 一条日志就能定案
-
-连电脑跑一次只读体检，看引导壳的启动日志：
-
-```bash
-python deploy_a7c_sd_boot.py --mode status
-```
-
-在输出里找 `A7C_BOOT_OK mods=N`：
-
-- `mods=0` → 引导壳在卡上**一个模块都没读到** → 属于上面第 1 / 2 / 3 种原因，回去写卡；
-- `mods=6` 但仍然全「未安装」 → 属于加载器侧的读取问题，请把这次 `--mode status` 的完整输出反馈给我们。
-
-### 修复动作
-
-1. 读卡器插卡 → `install_windows.bat` → `[2]` 写卡（确认卡根出现 `mods/` 6 个 `.mod` 与 `ZVC/`）；
-2. 卡插回相机、盖好卡仓门；
-3. **关机 → 拔电池静置 30 秒以上 → 装回开机**（换 loader 必须真断电，只拨电源开关不复位 SoC）；
-4. 开机 10–20 秒后**普通按一下 MENU** → 第 7 页 `★ (Mods)`。
-
----
-
-## 七、第 7 页样式是旧的（第 6 页图标还错乱）—— 只换加载器
-
-**现象**：第 7 页 `★ (Mods)` 出来了，但样式是**上游 v0.5.0 的分组版**（顶层是「画面 / 声音 / 操控」这类组，点进去才看到模块，底部还有「返回」）；或者**第 7 页和第 6 页图标长得一样（都是 ★）**。
-
-**原因**：机身 `/setting/a7c_boot/core.bin` 里还是**上游 v0.5.0 那份旧加载器**（13,816 B）。上游加载器有个「图标自服务」机制，要去 SD 卡找 `ModsTabIcon.rle`，但**这个文件从来没人发过**，找不到图标源就退回借用第 6 页的资源，于是第 6、7 页共用一张 ★。
-
-**修复：不用重装引导壳，只换 loader。**
-
-1. 连接相机（USB = 大容量存储，蓝牙**开**，飞行模式**关**）；
-2. 运行 `install_windows.bat` 选 **`[7]`**（或命令行）：
-   ```powershell
-   .\.venv\Scripts\python.exe -B deploy_a7c_sd_boot.py --mode update-loader --confirm-install --usb-backend auto
-   ```
-   这个模式**只写两个文件**：`/setting/a7c_boot/core.bin`（14,964 B）与 `/setting/a7c_boot/mlv2.req`（1,216 B）；**不碰** `/etc/ld.so.preload`、**不碰**引导壳其余文件、**不碰** SD 卡、**不加**任何新钩子。
-   脚本会**先**只读校验机身 `mlv2_guard` 的 SHA-256，对不上就中止、**一个字节都不写**；写完再逐字节回读校验；
-3. 断开 USB → 关机 → **拔电池静置 30 秒以上** → 装回开机；
-4. 开机 **10～20 秒**后**普通按一下 MENU** → 第 7 页应变成**一行一个模块**的全平铺样式，第 6 页图标恢复正常。
-
----
 
 > 仍有疑问？欢迎前往 **[`docs/UPGRADE_AND_FAQ.md`](UPGRADE_AND_FAQ.md)** 或提交 **[GitHub Issues](https://github.com/waisiwei17/sony-a7c-open-plugin/issues)**（提问请附带：所属用户类型、执行的步骤、终端完整报错截图与相机屏幕现象）。

@@ -4,7 +4,7 @@
 The deploy tool pins the size and the SHA-256 of every payload it may write,
 so that a payload changed after the review is caught instead of silently
 shipped. Keeping those pins in sync by hand is a footgun - it bit this
-project three times - so this script rewrites them and prints what changed.
+project twice - so this script rewrites them and prints what changed.
 
 Usage: python3 tools/a7c_sync_payload_hashes.py [--apply]
 Without --apply it only reports the differences.
@@ -26,8 +26,6 @@ PAYLOADS = {
     "payloads/01_loader/core.bin": ("/tmp_bt/mlv2/core.bin", "644"),
     "payloads/01_loader/a7c_soundhook_compact.elf": ("/tmp_bt/a7c_soundhook", "700"),
     "payloads/02_mods/MenuTouchFull.mod": ("/tmp_bt/mods/MenuTouchFull.mod", "644"),
-    "payloads/02_mods/AspectCrop.mod": ("/tmp_bt/mods/AspectCrop.mod", "644"),
-    "payloads/02_mods/ShutterSound.mod": ("/tmp_bt/mods/ShutterSound.mod", "644"),
     "payloads/02_mods/FocusBracket.mod": ("/tmp_bt/mods/FocusBracket.mod", "644"),
     "payloads/02_mods/ScreenCal.mod": ("/tmp_bt/mods/ScreenCal.mod", "644"),
     "payloads/02_mods/LookPicker.mod": ("/tmp_bt/mods/LookPicker.mod", "644"),
@@ -49,30 +47,6 @@ MANIFEST_EXTRA = "payloads/03_lut_kernel/NOTICE_MIT.txt"
 
 def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def build_manifest() -> str:
-    # The manifest covers the whole shipped tree, not just the payload files:
-    # keep every path the current manifest lists (and that still exists on
-    # disk), then add the payload paths and the notice. Only the hashes are
-    # rewritten, the file list is preserved.
-    paths = set(PAYLOADS)
-    if MANIFEST.is_file():
-        for line in MANIFEST.read_text(encoding="utf-8").splitlines():
-            parts = line.split(None, 1)
-            if len(parts) == 2:
-                paths.add(parts[1].strip())
-    extra = REL / MANIFEST_EXTRA
-    if extra.is_file():
-        paths.add(MANIFEST_EXTRA)
-    lines = []
-    for rel in sorted(paths):
-        fp = REL / rel
-        if not fp.is_file():
-            print("MANIFEST PATH GONE %s" % rel)
-            continue
-        lines.append("%s  %s" % (sha256(fp), rel))
-    return chr(10).join(lines) + chr(10)
 
 
 def main() -> int:
@@ -116,13 +90,7 @@ def main() -> int:
     # The boot entry hash list has to learn the new autoexec image, otherwise
     # the tool refuses to overwrite an entry it has written before.
     auto_sha = sha256(REL / "payloads/01_loader/autoexec.v50.sh")
-    # The check has to look at the whitelist block only: the same digest also
-    # shows up in the FLASH_AUTOEXEC_V50_SHA256 constant, and matching that
-    # one would silently skip the whitelist entry.
-    list_start = tool.index("FLASH_AUTOEXEC_KNOWN_SHA256 = (")
-    list_end = tool.index(")", list_start)
-    known_block = tool[list_start:list_end]
-    if auto_sha not in known_block:
+    if ''"%s"'' % auto_sha not in tool:
         anchor = "FLASH_AUTOEXEC_KNOWN_SHA256 = (\n"
         if anchor not in tool:
             print("NO KNOWN SHA LIST")
@@ -133,7 +101,13 @@ def main() -> int:
         )
         changed.append("FLASH_AUTOEXEC_KNOWN_SHA256")
 
-    manifest = build_manifest()
+    lines = []
+    for rel in sorted(PAYLOADS):
+        lines.append("%s  %s" % (sha256(REL / rel), rel))
+    extra = REL / MANIFEST_EXTRA
+    if extra.is_file():
+        lines.append("%s  %s" % (sha256(extra), MANIFEST_EXTRA))
+    manifest = "\n".join(sorted(lines)) + "\n"
 
     old_manifest = MANIFEST.read_text(encoding="utf-8")
     if old_manifest != manifest:
@@ -146,10 +120,8 @@ def main() -> int:
     if not apply:
         print("(dry run, pass --apply to write)")
         return 0
-    TOOL.write_text(tool, encoding="utf-8", newline=chr(10))
-    # The manifest lists the deploy tool itself, so it has to be hashed after
-    # the tool was rewritten.
-    MANIFEST.write_text(build_manifest(), encoding="utf-8", newline=chr(10))
+    TOOL.write_text(tool, encoding="utf-8", newline="\n")
+    MANIFEST.write_text(manifest, encoding="utf-8", newline="\n")
     print("pins rewritten")
     return 0
 

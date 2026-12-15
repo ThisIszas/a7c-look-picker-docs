@@ -87,14 +87,14 @@ STAGE1_ARTIFACTS: tuple[ArtifactSpec, ...] = (
         camera_dest="/tmp_bt/mlv2.req",
         mode="644",
         expected_bytes=1216,
-        expected_sha256="eb695f15331cedb0bb83944df8ce5edb05a8b2aa5d634ef0c4bd4e29778ff83c",
+        expected_sha256="23f74f817ac28849152af504a07794454b62639f2e7d75f72bb54fa6a1a0c9eb",
     ),
     ArtifactSpec(
         rel_src=".lab/builds/mlv2-a7c/core.bin",
         camera_dest="/tmp_bt/mlv2/core.bin",
         mode="644",
-        expected_bytes=14964,
-        expected_sha256="95db3be726583db2713f381a9e3aef210585172eac4cbc6adca3dbb48011d741",
+        expected_bytes=10736,
+        expected_sha256="b03e908bbf18b308eefd5c5c47ba4fc6fb58222fa98fcffc993cda5d3dfef841",
     ),
     ArtifactSpec(
         rel_src=".lab/builds/mtf-a7c/MenuTouchFull.mod",
@@ -107,8 +107,8 @@ STAGE1_ARTIFACTS: tuple[ArtifactSpec, ...] = (
         rel_src=".lab/builds/look-a7c/LookPicker.mod",
         camera_dest="/tmp_bt/mods/LookPicker.mod",
         mode="644",
-        expected_bytes=63044,
-        expected_sha256="98f4b4738c35ee5670efc8a13a83bb19b6dbbbaa4444913f24b1c48087ed14de",
+        expected_bytes=62988,
+        expected_sha256="98bbd5ca9f86ea3371e06097e3d9a248714c8ed548eb6c9499f42d87fef33b2d",
     ),
     ArtifactSpec(
         rel_src="refs/a7c-look-picker/vendor/zvc_fl4.ko",
@@ -121,8 +121,8 @@ STAGE1_ARTIFACTS: tuple[ArtifactSpec, ...] = (
         rel_src=".lab/builds/look-a7c/zvc_ctl.elf",
         camera_dest="/tmp_bt/zvc_ctl",
         mode="700",
-        expected_bytes=41260,
-        expected_sha256="244c48ef266fbd0e588a4184ed90453398aa13f56e625a4577a0c79642e79c8b",
+        expected_bytes=39468,
+        expected_sha256="2cbdfe74076db68873080b25b2cbf77988307d5fd372ee1e70e546bb0fc14c54",
     ),
 )
 

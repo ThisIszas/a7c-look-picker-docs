@@ -409,56 +409,14 @@ static int sd_iter_fat32_dir(struct a7c_sd_source *src, uint32_t start_clu,
     return 0;
 }
 
-/* exFAT directory entries come in three kinds:
- *   0x85 File entry   : SecondaryCount, FileAttributes and - in the Microsoft
- *                        layout - FirstCluster (+0x08) and DataLength (+0x0c).
- *   0xC0 Stream entry : the size and the first cluster of the file.
- *   0xC1 Name entry   : up to 15 UTF-16 characters of the name.
- *
- * Three layouts are in the wild and all of them are accepted here:
- *   MS     : FirstCluster in the File entry, DataLength (64 bit) at +0x14 and
- *            the first cluster at +0x10 of the Stream entry.
- *   Sony   : the ILCE-7C firmware writes timestamps where the Microsoft
- *            layout has the cluster; the length sits at +0x08 and the first
- *            cluster at +0x14 of the Stream entry. (Measured on the card of
- *            an ILCE-7C body, 2026-12-15: name length at +0x03, length at
- *            +0x08, first cluster at +0x14, allocated size at +0x18.)
- *   deploy : the layout this project writes (tools/a7c_prepare_sd.py): the
- *            length at +0x10 and the first cluster at +0x14.
- * The Microsoft layout is the only one that repeats the cluster and the
- * length in the File entry, so it is used when the two entries agree.
- * Otherwise the Stream entry decides, and the name is read from the 0xC1
- * entries up to the first NUL, which needs no name length at all.
- */
-#define SD_EXFAT_MAX_SIZE 0x40000000u   /* 1 GiB */
-
-static int sd_exfat_clus_ok(const struct a7c_sd_fs_info *fs, uint32_t c) {
-    return c >= 2u && c <= fs->max_cluster;
-}
-
-static int sd_exfat_emit(sd_ent_cb cb, void *ctx, const uint16_t *name16,
-                          uint16_t attrs, uint32_t stream_clus, uint32_t stream_len,
-                          uint8_t no_fat_chain) {
-    char name_utf8[96];
-    struct a7c_sd_dir_ent ent;
-    sd_utf16_to_utf8(name16, 64, name_utf8, (int)sizeof(name_utf8));
-    sd_zero(&ent, sizeof(ent));
-    sd_copy_cstr(ent.name, (int)sizeof(ent.name), name_utf8);
-    ent.cluster = stream_clus;
-    ent.size = stream_len;
-    ent.is_dir = (attrs & 0x10u) ? 1u : 0u;
-    ent.no_fat_chain = no_fat_chain;
-    return cb(&ent, ctx);
-}
-
 static int sd_iter_exfat_dir(struct a7c_sd_source *src, uint32_t start_clu,
                              sd_ent_cb cb, void *ctx) {
     uint16_t name16[65];
-    uint32_t name_chars = 0u, name_entries = 0u, name_entries_want = 0u;
+    char name_utf8[96];
+    uint32_t need = 0u, got_name = 0u, stream_clus = 0u;
+    uint64_t stream_len = 0ULL;
     uint16_t attrs = 0u;
-    uint8_t have_file = 0u, have_stream = 0u, emitted = 0u, no_fat_chain = 0u;
-    uint32_t file_clus = 0u, stream_clus = 0u, stream_len = 0u;
-    uint64_t file_len = 0ULL;
+    uint8_t stream_seen = 0u, no_fat_chain = 0u, name_len = 0u;
     uint32_t cluster = start_clu;
     uint32_t secs_seen = 0u;
 
@@ -473,97 +431,54 @@ static int sd_iter_exfat_dir(struct a7c_sd_source *src, uint32_t start_clu,
             for (uint32_t off = 0u; off < SD_SECTOR; off += 32u) {
                 const uint8_t *e = src->sec_buf + off;
                 uint8_t typ = e[0];
-                if (typ == 0x00u) {
-                    if (have_file && have_stream && !emitted)
-                        return sd_exfat_emit(cb, ctx, name16, attrs, stream_clus,
-                                             stream_len, no_fat_chain);
-                    return 0;
-                }
+                if (typ == 0x00u) return 0;
                 if (typ == 0x85u) {
-                    /* A new File entry closes the previous entry set. */
-                    if (have_file && have_stream && !emitted) {
-                        int stop = sd_exfat_emit(cb, ctx, name16, attrs, stream_clus,
-                                                 stream_len, no_fat_chain);
-                        if (stop) return stop;
-                    }
                     uint8_t sec_cnt = e[1];
                     attrs = sd_le16(e + 4);
-                    file_clus = sd_le32(e + 8);
-                    file_len = sd_le64(e + 0x0c);
-                    name_entries_want = (sec_cnt >= 2u && sec_cnt <= 18u)
-                                            ? (uint32_t)(sec_cnt - 1u) : 0u;
-                    name_chars = 0u;
-                    name_entries = 0u;
-                    stream_clus = 0u;
-                    stream_len = 0u;
-                    have_file = 1u;
-                    have_stream = 0u;
-                    emitted = 0u;
+                    need = (sec_cnt >= 2u && sec_cnt <= 18u) ? sec_cnt : 0u;
+                    stream_seen = 0u;
+                    got_name = 0u;
+                    name_len = 0u;
                     sd_zero(name16, sizeof(name16));
                     continue;
                 }
+                if (!need || !(typ & 0x80u)) {
+                    need = 0u;
+                    continue;
+                }
+                need--;
                 if (typ == 0xc0u) {
-                    if (!have_file) continue;
-                    uint32_t ms_clus = sd_le32(e + 0x10);
-                    uint64_t ms_len = sd_le64(e + 0x14);
-                    uint32_t alt_clus = sd_le32(e + 0x14);
-                    uint32_t len8 = sd_le32(e + 8);
-                    uint32_t len10 = sd_le32(e + 0x10);
-                    uint32_t len18 = sd_le32(e + 0x18);
+                    stream_seen = 1u;
                     no_fat_chain = (e[1] & 0x02u) ? 1u : 0u;
-                    if (sd_exfat_clus_ok(&src->fs, file_clus) && file_len &&
-                        file_len <= (uint64_t)SD_EXFAT_MAX_SIZE &&
-                        ms_clus == file_clus && ms_len == file_len) {
-                        stream_clus = file_clus;              /* Microsoft layout */
-                        stream_len = (uint32_t)file_len;
-                    } else if (len8 && sd_exfat_clus_ok(&src->fs, alt_clus)) {
-                        stream_clus = alt_clus;               /* Sony layout */
-                        stream_len = len8;
-                    } else if (sd_exfat_clus_ok(&src->fs, ms_clus) && ms_len &&
-                               ms_len <= (uint64_t)SD_EXFAT_MAX_SIZE) {
-                        stream_clus = ms_clus;                /* Microsoft layout */
-                        stream_len = (uint32_t)ms_len;
-                    } else if (len10 && sd_exfat_clus_ok(&src->fs, alt_clus)) {
-                        stream_clus = alt_clus;               /* deploy layout */
-                        stream_len = len10;
-                    } else if (len18 && sd_exfat_clus_ok(&src->fs, alt_clus)) {
-                        stream_clus = alt_clus;
-                        stream_len = len18;
-                    } else {
-                        continue;
+                    name_len = e[3];
+                    stream_len = sd_le64(e + 8);
+                    stream_clus = sd_le32(e + 20);
+                } else if (typ == 0xc1u && stream_seen) {
+                    for (uint32_t i = 0u; i < 15u && got_name < name_len && got_name < 64u; i++) {
+                        name16[got_name++] = sd_le16(e + 2u + i * 2u);
                     }
-                    have_stream = 1u;
-                    continue;
-                }
-                if (typ == 0xc1u) {
-                    if (!have_file || !have_stream) continue;
-                    for (uint32_t i = 0u; i < 15u && name_chars < 64u; i++) {
-                        uint16_t ch = sd_le16(e + 2u + i * 2u);
-                        if (ch == 0u) { name_chars = 64u; break; }
-                        name16[name_chars++] = ch;
+                    if (!need) {
+                        name16[(got_name < 64u) ? got_name : 64u] = 0u;
+                        sd_utf16_to_utf8(name16, 64, name_utf8, (int)sizeof(name_utf8));
+                        if (stream_len <= 0xffffffffULL) {
+                            struct a7c_sd_dir_ent ent;
+                            sd_zero(&ent, sizeof(ent));
+                            sd_copy_cstr(ent.name, (int)sizeof(ent.name), name_utf8);
+                            ent.cluster = stream_clus;
+                            ent.size = (uint32_t)stream_len;
+                            ent.is_dir = (attrs & 0x10u) ? 1u : 0u;
+                            ent.no_fat_chain = no_fat_chain;
+                            int stop = cb(&ent, ctx);
+                            if (stop) return stop;
+                        }
                     }
-                    name_entries++;
-                    if (name_entries >= name_entries_want) {
-                        int stop = sd_exfat_emit(cb, ctx, name16, attrs, stream_clus,
-                                                 stream_len, no_fat_chain);
-                        emitted = 1u;
-                        if (stop) return stop;
-                    }
-                    continue;
-                }
-                /* Any other entry type ends the current entry set. */
-                if (have_file && have_stream && !emitted) {
-                    int stop = sd_exfat_emit(cb, ctx, name16, attrs, stream_clus,
-                                             stream_len, no_fat_chain);
-                    emitted = 1u;
-                    if (stop) return stop;
+                } else {
+                    need = 0u;
                 }
             }
         }
         if (sd_next_cluster(src, &cluster) != 0) return -1;
     }
-    if (have_file && have_stream && !emitted)
-        return sd_exfat_emit(cb, ctx, name16, attrs, stream_clus, stream_len, no_fat_chain);
     return 0;
 }
 

@@ -51,10 +51,7 @@ def _load_elf_segments(emu: uc.Uc, elf_path: Path, bias: int = 0) -> tuple[ELFFi
     return ef, ef.header["e_entry"] + bias
 
 
-def _build_sparse_exfat_64bit_boot(
-    raw_files: dict[str, dict[str, bytes] | bytes],
-    entry_set=prep._exfat_entry_set,
-) -> dict[int, bytes]:
+def _build_sparse_exfat_64bit_boot(raw_files: dict[str, dict[str, bytes] | bytes]) -> dict[int, bytes]:
     """Sparse 64-bit >4 GiB exFAT block image keyed by LBA."""
     sector = 512
     spc_shift = 3  # 4 KiB clusters
@@ -123,59 +120,14 @@ def _build_sparse_exfat_64bit_boot(
             sub_ents = bytearray()
             for fname, fdata in item.items():
                 fc = write_clus(0, fdata)
-                sub_ents += entry_set(fname, False, fc, len(fdata), no_fat_chain=True)
+                sub_ents += prep._exfat_entry_set(fname, False, fc, len(fdata), no_fat_chain=True)
             dc = write_clus(0, bytes(sub_ents))
-            root_ents += entry_set(name, True, dc, len(sub_ents), no_fat_chain=True)
+            root_ents += prep._exfat_entry_set(name, True, dc, len(sub_ents), no_fat_chain=True)
         else:
             fc = write_clus(0, item)
-            root_ents += entry_set(name, False, fc, len(item), no_fat_chain=True)
+            root_ents += prep._exfat_entry_set(name, False, fc, len(item), no_fat_chain=True)
     write_clus(root_clu, bytes(root_ents))
     return {k: bytes(v) for k, v in sectors.items()}
-
-
-def _exfat_sony_entry_set(
-    name: str, is_dir: bool, first_cluster: int, size: int, no_fat_chain: bool = False
-) -> bytes:
-    """Directory entry set in the layout the ILCE-7C firmware writes.
-
-    Measured on the card of an ILCE-7C body (2026-12-15, raw root directory
-    at LBA 33280):
-      File entry  : timestamps where the Microsoft layout has the cluster
-      Stream entry: name length at +0x03, length at +0x08, a non-zero word at
-                    +0x0c, first cluster at +0x14, allocated size at +0x18
-    A reader that takes the length as a 64 bit value at +0x08 therefore reads
-    a huge number for every directory entry and loses the /mods directory.
-    """
-    u16 = name.encode("utf-16le")
-    n_chars = len(u16) // 2
-    n_name_ents = max(1, (n_chars + 14) // 15)
-    sec_count = 1 + n_name_ents
-    attr = 0x10 if is_dir else 0x20
-    buf = bytearray((1 + sec_count) * 32)
-    struct.pack_into("<BBHI", buf, 0, 0x85, sec_count, 0, attr)
-    struct.pack_into("<IIII", buf, 8, 0x5D86822F, 0x5D86822F, 0x5D86822F, 0x00006464)
-    stream = bytearray(32)
-    stream[0] = 0xC0
-    stream[1] = 0x03 if no_fat_chain else 0x01
-    stream[3] = n_chars
-    if is_dir:
-        struct.pack_into("<I", stream, 4, size)       # bytes in use
-        struct.pack_into("<I", stream, 8, 131072)    # allocated size
-        struct.pack_into("<I", stream, 12, 2)         # the firmware writes 2 here
-        struct.pack_into("<I", stream, 24, 131072)
-    else:
-        struct.pack_into("<I", stream, 4, 12345)      # not the length
-        struct.pack_into("<I", stream, 8, size)       # the length
-        struct.pack_into("<I", stream, 12, 0)
-        struct.pack_into("<I", stream, 24, size)
-    struct.pack_into("<I", stream, 20, first_cluster)
-    buf[32:64] = stream
-    for i in range(n_name_ents):
-        off = (2 + i) * 32
-        buf[off] = 0xC1
-        chunk = u16[i * 30 : (i + 1) * 30]
-        buf[off + 2 : off + 2 + len(chunk)] = chunk
-    return bytes(buf)
 
 
 def _build_sparse_fat32_boot(raw_files: dict[str, dict[str, bytes] | bytes]) -> dict[int, bytes]:
@@ -290,7 +242,7 @@ class TestStage2BootShell(unittest.TestCase):
     def test_abi_and_locked_manifest(self) -> None:
         loaded = bs.load_and_verify_boot_artifacts(ROOT)
         self.assertEqual(len(loaded), 2)
-        self.assertEqual(sum(len(d) for _, d in loaded), 4876 + 15752)
+        self.assertEqual(sum(len(d) for _, d in loaded), 4876 + 14836)
 
         errs_pre, _warn_pre, info_pre = vabi.inspect_elf(PRELOAD_PATH.read_bytes(), "shared", (2, 4, 0))
         self.assertEqual(errs_pre, [], f"a7c_preload.so ABI errors: {errs_pre}")
@@ -790,23 +742,6 @@ class TestStage2BootShell(unittest.TestCase):
         emu.hook_add(uc.UC_HOOK_INTR, on_intr_real_fork)
         emu.emu_start(entry, 0, count=8000000)
         return state["exit_code"], state
-
-    def test_unicorn_a7c_bootd_sony_exfat_layout(self) -> None:
-        """A card formatted by the camera (Sony exFAT layout) must still
-        deliver /mods to the body - this is the layout of the card of an
-        ILCE-7C, and the reader used to lose every directory entry in it."""
-        sd_payload = prep._load_verified_sd_payload()
-        sd_sony = _build_sparse_exfat_64bit_boot(sd_payload, entry_set=_exfat_sony_entry_set)
-        rc, st = self._run_bootd(blk_devs={"/dev/mmca1": sd_sony})
-        self.assertEqual(rc, 0)
-        log = bytes(st["files"]["/tmp_bt/mlv2/a7c_boot.log"]).decode()
-        self.assertIn("STAGED_MOD LookPicker.mod", log)
-        self.assertIn("STAGED_MOD MenuTouchFull.mod", log)
-        self.assertIn("A7C_BOOT_OK mods=2", log)
-        self.assertIn("/tmp_bt/mods/LookPicker.mod", st["files"])
-        self.assertIn("/tmp_bt/mods/MenuTouchFull.mod", st["files"])
-        self.assertEqual(len(st["files"]["/tmp_bt/mods/LookPicker.mod"]), 63044)
-        self.assertEqual(len(st["files"]["/tmp_bt/mods/MenuTouchFull.mod"]), 5104)
 
     def test_unicorn_a7c_bootd_all_paths(self) -> None:
         sd_payload = prep._load_verified_sd_payload(

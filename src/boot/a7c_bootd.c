@@ -191,24 +191,6 @@ static int read_small_file(const char *path, uint8_t *buf, uint32_t cap, int *ou
     return 0;
 }
 
-/* Source of the staged loader trio:
- *   1) the SD card's /a7c_boot/ tree (hot-update channel), or
- *   2) the on-body /setting/a7c_boot/ copy the deployer installed.
- * The card wins when it carries a full payload, so a re-flashed card alone can
- * update the loader; otherwise the body copy keeps the boot shell self-contained. */
-static int read_payload_file(int from_sd, struct a7c_sd_source *sd, const char *name,
-                             uint8_t *buf, uint32_t cap, uint32_t *out_len) {
-    if (from_sd) {
-        return a7c_sd_read_subfile(sd, "a7c_boot", name, buf, cap, out_len);
-    }
-    char path[192];
-    (void)join_path(path, (int)sizeof(path), A7C_BOOT_DIR, name);
-    int n = 0;
-    if (read_small_file(path, buf, cap, &n) != 0) return -1;
-    *out_len = (uint32_t)n;
-    return 0;
-}
-
 static int verify_version_txt(void) {
     char buf[32];
     int n = 0;
@@ -636,10 +618,10 @@ int bootd_main(int argc, char **argv) {
         if (t + 1 < sd_tries) sleep_sec(1u);
     }
     if (!sd_ok) {
-        /* No readable card: keep the body payload path so the Mods page still
-         * appears; its modules simply stay "not installed" until a card that
-         * carries /mods/ is inserted. */
         log_line(log_fd, "NO_SD_CARD");
+        (void)sc2(NR_MUNMAP, (long)(uintptr_t)arena, (long)arena_bytes);
+        if (log_fd >= 0) (void)sc1(NR_CLOSE, log_fd);
+        return 0;
     }
 
     if (a7c_sd_root_has_off_flag(sd)) {
@@ -650,28 +632,16 @@ int bootd_main(int argc, char **argv) {
         return 0;
     }
 
-    /* Probe the loader trio: SD card /a7c_boot/ first (hot-update channel),
-     * otherwise the on-body /setting/a7c_boot/ copy the deployer installed. */
+    /* Probe required core files on SD (/a7c_boot/core.bin, mlv2.req, mlv2_guard). */
     uint32_t core_len = 0u, req_len = 0u, guard_len = 0u;
-    int payload_from_sd = 0;
-    if (a7c_sd_read_subfile(sd, "a7c_boot", "core.bin", scratch, A7C_MAX_CORE_BYTES, &core_len) == 0 &&
-        core_len >= 4096u) {
-        payload_from_sd = 1;
-    } else {
-        char body_core[192];
-        int n = 0;
-        (void)join_path(body_core, (int)sizeof(body_core), A7C_BOOT_DIR, "core.bin");
-        if (read_small_file(body_core, scratch, A7C_MAX_CORE_BYTES, &n) != 0 || n < 4096) {
-            log_line(log_fd, "NO_PAYLOAD");
-            a7c_sd_close(sd);
-            (void)sc2(NR_MUNMAP, (long)(uintptr_t)arena, (long)arena_bytes);
-            if (log_fd >= 0) (void)sc1(NR_CLOSE, log_fd);
-            return 0;
-        }
-        core_len = (uint32_t)n;
-        payload_from_sd = 0;
+    if (a7c_sd_read_subfile(sd, "a7c_boot", "core.bin", scratch, A7C_MAX_CORE_BYTES, &core_len) != 0 ||
+        core_len < 4096u) {
+        log_line(log_fd, "NO_SD_PAYLOAD");
+        a7c_sd_close(sd);
+        (void)sc2(NR_MUNMAP, (long)(uintptr_t)arena, (long)arena_bytes);
+        if (log_fd >= 0) (void)sc1(NR_CLOSE, log_fd);
+        return 0;
     }
-    log_line(log_fd, payload_from_sd ? "PAYLOAD_SD" : "PAYLOAD_BODY");
     (void)sc2(NR_MKDIR, (long)mods_dir, 0755);
 
     char core_dst[192], req_dst[192], guard_dst[192];
@@ -689,10 +659,10 @@ int bootd_main(int argc, char **argv) {
     }
     total_staged += core_len;
 
-    if (read_payload_file(payload_from_sd, sd, "mlv2.req", scratch, A7C_MAX_REQ_BYTES, &req_len) != 0 ||
+    if (a7c_sd_read_subfile(sd, "a7c_boot", "mlv2.req", scratch, A7C_MAX_REQ_BYTES, &req_len) != 0 ||
         req_len < 64u ||
         write_file_atomic_simple(req_dst, scratch, req_len, 0644) != 0) {
-        log_line(log_fd, "NO_PAYLOAD");
+        log_line(log_fd, "NO_SD_PAYLOAD");
         a7c_sd_close(sd);
         (void)sc2(NR_MUNMAP, (long)(uintptr_t)arena, (long)arena_bytes);
         if (log_fd >= 0) (void)sc1(NR_CLOSE, log_fd);
@@ -700,9 +670,9 @@ int bootd_main(int argc, char **argv) {
     }
     total_staged += req_len;
 
-    if (read_payload_file(payload_from_sd, sd, "mlv2_guard", scratch, A7C_MAX_GUARD_BYTES, &guard_len) != 0 ||
+    if (a7c_sd_read_subfile(sd, "a7c_boot", "mlv2_guard", scratch, A7C_MAX_GUARD_BYTES, &guard_len) != 0 ||
         !validate_arm32_elf(scratch, guard_len, 0u)) {
-        log_line(log_fd, "BAD_GUARD");
+        log_line(log_fd, "BAD_SD_GUARD");
         a7c_sd_close(sd);
         (void)sc2(NR_MUNMAP, (long)(uintptr_t)arena, (long)arena_bytes);
         if (log_fd >= 0) (void)sc1(NR_CLOSE, log_fd);
