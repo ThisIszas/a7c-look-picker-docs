@@ -77,6 +77,8 @@ python -m venv .venv
 ```
 - 本操作**完全保留**卡里原有的照片目录与已有的 `/ZVC/*.bin` 滤镜，只写入最新的 6 个插件（`mods/MenuTouchFull.mod`、`mods/LookPicker.mod`、`mods/AspectCrop.mod`、`mods/ShutterSound.mod`、`mods/ScreenCal.mod`、`mods/FocusBracket.mod`）与 10 个滤镜包（`ZVC/*.bin`，共 98 款）并自动回读校验 SHA-256。
 - 若卡里还留着旧版的 `ZVC/a7c_extra_11.bin`，它与新的 `ZVC/索尼理光扩展-11款.bin` **字节完全相同**，建议手动删掉旧文件，避免导入页出现重复项。
+- ⚠️ **机身 `/ZVC/` 上限 12 个包，超限机身会静默丢弃（不报错、不提示）**。本包自带 10 个包；写卡后工具会打印 `/ZVC/` 现有包数、12 个上限、超限告警，以及按 SHA-256 判定出的重复旧文件，请在冷启前把卡清到 12 个以内。
+- 写卡完成后必须提醒用户：**SD 卡插回相机 → 关机 → 拔电池 30 秒以上 → 装回开机 → 等 10–20 秒 → 按 `MENU`**，否则菜单里不会出现 LookPicker。
 - 完成后让用户把 SD 卡插回相机（若用户已是 `v0.3.x` / `v0.4.0` SD-boot 机身，可直接跳到 Step 6 拔电池冷启动验收！）。
 
 ---

@@ -48,6 +48,9 @@ if "%CHOICE%"=="1" (
     goto DONE
 )
 if "%CHOICE%"=="2" (
+    echo.
+    echo [BEFORE WRITING] Insert the SD card into a card reader, and turn the camera OFF first.
+    echo [BEFORE WRITING] This step copies the 6 mods and the ZVC look packs onto the card.
     set "SDROOT="
     set /p SDROOT=Enter SD card drive ^(e.g. F or F:\^): 
     if defined SDROOT (
@@ -62,6 +65,9 @@ if "%CHOICE%"=="3" (
     goto DONE
 )
 if "%CHOICE%"=="4" (
+    echo.
+    echo [ORDER] Run option 2 first: mods and ZVC packs must be on the SD card,
+    echo [ORDER] otherwise the camera boots with no LookPicker entry in the MENU.
     echo.
     echo [CONFIRM] Make sure: ILCE-7C FW 2.00, Bluetooth ON, Airplane Mode OFF, USB=Mass Storage,
     echo           and no third-party persistent mods are installed.

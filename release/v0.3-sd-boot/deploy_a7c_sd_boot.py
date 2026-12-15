@@ -261,6 +261,32 @@ SD_CARD_ARTIFACTS: tuple[SdFileSpec, ...] = (
 )
 
 
+# Upstream firmware keeps at most 12 packs in /ZVC/ and silently drops the rest.
+MAX_ZVC_PACKS = 12
+
+
+def _scan_zvc_packs(zvc_dir: Path) -> list[dict]:
+    """Hash every existing /ZVC/*.bin on the card (name, size, sha256)."""
+    entries: list[dict] = []
+    if not zvc_dir.is_dir():
+        return entries
+    for path in sorted(zvc_dir.iterdir(), key=lambda p: p.name):
+        if not path.is_file() or path.suffix.lower() != ".bin":
+            continue
+        try:
+            blob = path.read_bytes()
+        except OSError:
+            continue
+        entries.append(
+            {
+                "name": path.name,
+                "bytes": len(blob),
+                "sha256": hashlib.sha256(blob).hexdigest(),
+            }
+        )
+    return entries
+
+
 def validate_boot_dest(path: str) -> str:
     if path not in BOOT_DEST_ALLOWLIST:
         raise ValueError(f"Refusing write outside strict boot allowlist: {path!r}")
@@ -419,7 +445,32 @@ def prepare_sd_card(sd_dir: Path | str, base_dir: Path = BASE_DIR) -> dict:
         )
 
     existing_zvc = sorted(p.name for p in zvc_dir.iterdir() if p.is_file())
-    return {"sd_root": str(sd_dir), "copied": copied, "zvc_files": existing_zvc}
+
+    # A stale copy of one of the new packs under another name (e.g. the retired
+    # a7c_extra_11.bin) would waste one of the 12 /ZVC/ slots, so flag it by hash.
+    new_packs = {
+        spec.expected_sha256: Path(spec.sd_rel_dest).name
+        for spec, _ in sd_loaded
+        if spec.sd_rel_dest.replace("\\", "/").upper().startswith("ZVC/")
+    }
+    duplicates: list[dict] = []
+    for entry in _scan_zvc_packs(zvc_dir):
+        target = new_packs.get(entry["sha256"])
+        if target and target != entry["name"]:
+            duplicates.append({"name": entry["name"], "same_as": target, "bytes": entry["bytes"]})
+
+    pack_names = sorted(
+        p.name for p in zvc_dir.iterdir() if p.is_file() and p.suffix.lower() == ".bin"
+    )
+    return {
+        "sd_root": str(sd_dir),
+        "copied": copied,
+        "zvc_files": existing_zvc,
+        "zvc_packs": pack_names,
+        "zvc_pack_count": len(pack_names),
+        "zvc_duplicates": duplicates,
+        "zvc_limit": MAX_ZVC_PACKS,
+    }
 
 
 def configure_libusb(backend_mode: str = "auto") -> str:
@@ -740,6 +791,40 @@ def run_session(
         for item in res["copied"]:
             print(f"  {item['dest']} ({item['bytes']} B, sha256={item['sha256'][:16]}...)", flush=True)
         print(f"  Existing /ZVC/ files preserved: {res['zvc_files']}", flush=True)
+
+        print("", flush=True)
+        print(
+            f"[ZVC] /ZVC/ now holds {res['zvc_pack_count']} pack(s); the camera keeps at most {res['zvc_limit']}.",
+            flush=True,
+        )
+        for name in res["zvc_packs"]:
+            print(f"  - {name}", flush=True)
+        if res["zvc_duplicates"]:
+            print("", flush=True)
+            print("[WARN] These card files have the same content as a pack in this package:", flush=True)
+            for dup in res["zvc_duplicates"]:
+                print(
+                    f"  - {dup['name']} is identical to {dup['same_as']} -> delete {dup['name']} from the card",
+                    flush=True,
+                )
+        if res["zvc_pack_count"] > res["zvc_limit"]:
+            print("", flush=True)
+            print(
+                f"[WARN] {res['zvc_pack_count']} packs exceed the {res['zvc_limit']}-pack limit of the camera.",
+                flush=True,
+            )
+            print("       The camera DROPS the extra packs silently at boot, so some packs listed", flush=True)
+            print("       above will never show up in the camera LookPicker.", flush=True)
+            print(
+                f"       Delete packs until at most {res['zvc_limit']} remain on the card, then run this mode again.",
+                flush=True,
+            )
+
+        print("", flush=True)
+        print("[NEXT] 1. Safely eject the SD card from the reader and put it back into the camera.", flush=True)
+        print("[NEXT] 2. Turn the camera off, then remove the battery for 30 seconds to force a cold boot.", flush=True)
+        print("[NEXT] 3. Power on, wait 10-20 seconds, then press MENU: the LookPicker entry only appears after a cold boot.", flush=True)
+        print("[NEXT] If this card was never written by this tool, run --mode prepare-sd with the card drive letter first.", flush=True)
         return 0
 
     senserShellCommand, zve10_senser = _import_usb_transport()
@@ -903,6 +988,13 @@ def run_session(
         return 2
 
     print(f"[PASS] {mode} complete.", flush=True)
+    if mode == "install":
+        print("", flush=True)
+        print("[NEXT] The boot shell is installed, but /mods/ and /ZVC/ live on the SD card:", flush=True)
+        print("[NEXT] 1. Put the prepared SD card (--mode prepare-sd) back into the camera.", flush=True)
+        print("[NEXT] 2. Turn the camera off, then remove the battery for 30 seconds to force a cold boot.", flush=True)
+        print("[NEXT] 3. Power on, wait 10-20 seconds, then press MENU to reach the LookPicker.", flush=True)
+        print("[NEXT] If the SD card was never written, run --mode prepare-sd with the card drive letter first.", flush=True)
     if out_log is not None:
         print(f"[a7c-sd-boot] Audit log saved to: {out_log}", flush=True)
     return 0
