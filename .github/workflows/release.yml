@@ -29,6 +29,7 @@ jobs:
           (cd release/beta-stage1-ram && sha256sum -c MANIFEST.sha256)
           (cd release/v0.3-sd-boot && sha256sum -c MANIFEST.sha256)
           (cd release/v5.0-payload && sha256sum -c MANIFEST.sha256)
+          (cd release/v5.1-payload && sha256sum -c MANIFEST.sha256)
           echo 'cb01b0365fe550f776161b5c57c140f173916a4b2cb8d975db6436a92ca48931  experimental/soft_skin_menu_fw200/SoftSkinMenu.mod' | sha256sum -c -
           cmp -s DEPLOY_FOR_AGENT.md release/beta-stage1-ram/DEPLOY_FOR_AGENT.md
           cmp -s docs/MANUAL_INSTALL.md release/v0.3-sd-boot/MANUAL_INSTALL.md
