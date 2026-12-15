@@ -1,4 +1,4 @@
-# Sony α7C (ILCE-7C FW 2.00) 纯 RAM 安全体验包（MenuTouchFull v3.2 + LookPicker v2.2.3）
+# Sony α7C (ILCE-7C FW 2.00) 纯 RAM 安全体验包（MenuTouchFull v3.5.4 + LookPicker v2.2.3）
 
 > 仓库主页：**https://github.com/waisiwei17/sony-a7c-open-plugin**
 
@@ -11,12 +11,13 @@
 - `deploy_a7c_beta.py` — 独立纯 RAM 部署器（仅写 `/tmp_bt` 内存盘，含双遍 FW `2.00` 版本锁与逐字节读回校验）
 - `a7c_pack_lut_bundle.py` — 零额外依赖 `.cube` 3D LUT 转包与拼包工具（支持将开源 `.cube` 转为 SD 卡 `/ZVC/*.bin` 滤镜合集包）
 - `requirements.txt` — 仅 3 个 Python 依赖（`pyusb`、`libusb-package`、`pycryptodomex`）
-- `MANIFEST.sha256` — 相机端产物的精确 SHA-256 清单（基础载荷 10 份 `185,980 B ≈ 181.6 KiB` + 持久开机链 3 份 `180,437 B`）
+- `MANIFEST.sha256` — 相机端产物的精确 SHA-256 清单（基础载荷 10 份 `194,904 B ≈ 190.3 KiB` + 持久开机链 3 份 `180,437 B`）
 - `LICENSE` / `NOTICE` / `THIRD_PARTY_NOTICES.md` — **PolyForm Noncommercial 1.0.0** 授权、严禁商用与防抄袭强制署名声明及上游开源致谢
 - `payloads/` — 分类后的相机端产物：
   - `01_loader/`：`mlv2_guard_compact.elf`、`core.bin`、`mlv2.req`（SMOD v2 加载底座）
-  - `02_mods/`：`MenuTouchFull.mod`（v3.2 原生菜单 + 1,500+ 子类居中弹窗 + `Fn` 12 宫格触控）、`LookPicker.mod`（v4 全中文玻璃侧栏：18 档内置 LUT + 6 轴纯内存实时微调 + SD 卡 `/ZVC/` 热导入）、`AspectCrop.mod`、`ShutterSound.mod`、`ScreenCal.mod`、`FocusBracket.mod`
+  - `02_mods/`：`MenuTouchFull.mod`（v3.5.4 原生菜单 + 1,500+ 子类居中弹窗 + `Fn` 12 宫格触控）、`LookPicker.mod`（v4 全中文玻璃侧栏：18 档内置 LUT + 6 轴纯内存实时微调 + SD 卡 `/ZVC/` 热导入）、`AspectCrop.mod`、`ShutterSound.mod`、`ScreenCal.mod`（v2.2.3）、`FocusBracket.mod`
   - `03_lut_kernel/`：`zvc_fl4.ko`（MIT 实时色彩管线内核模块）、`zvc_ctl.elf`（18 档目录加载器）、`NOTICE_MIT.txt`
+- ⚠️ **V5.1 范围说明**：本纯 RAM 包里的 `ScreenCal.mod`（v2.2.3）与 `MenuTouchFull.mod`（v3.5.4）已同步自上游 **v0.5.1**（快照 `50ff2c5`）；但**不含「黑柔」模块**（`PsfTable.mod`）—— 黑柔随 SD 卡载荷（`release/v0.3-sd-boot`）与 `mist-overlay` 增量包交付。`a7c-v50.tar` 开机链仍是 V5.0 验收过的构件，相机单独重启会回到 tar 内的旧版模块，需要上游 v0.5.1 版本请重新连电脑跑一次 `--mode deploy`。
 - `vendor_usb/` — 内置精简 MIT USB 通信层（源自 `Sony-PMCA-RE` 与 `zv-e10-toolkit`，附完整 MIT 许可）
 
 ## 3 步快速上手（人类手动 / Agent 自动皆可）

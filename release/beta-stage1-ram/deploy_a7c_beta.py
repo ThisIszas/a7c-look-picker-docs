@@ -8,7 +8,7 @@ Safety invariants (fail-closed):
   1. Pure RAM ONLY: writes ONLY into /tmp_bt (verified 1024 KiB RAM tmpfs).
      ZERO writes to /usr, /system, /tmp (persistent eMMC!), /setting, /etc, or flash.
   2. Double /version.txt == 39119_05.2021111501 firmware lock before any shell action.
-  3. Exact SHA-256 + byte-length verification on all 10 RAM payloads (174,828 B = 170.7 KiB <= 256 KiB)
+  3. Exact SHA-256 + byte-length verification on all 10 RAM payloads (194,904 B = 190.3 KiB <= 256 KiB)
     and on the 3 persistent boot chain artifacts.
   4. Single persistent, single-threaded USB Service Mode session.
   5. Immediate byte-for-byte FileControl READ verification after every WRITE to /tmp_bt.
@@ -18,7 +18,7 @@ Safety invariants (fail-closed):
 Modes:
   --mode verify-local   Offline SHA-256 + USB dependency self-check (ZERO camera contact)
   --mode check-only     Read-only camera firmware & environment check (ZERO writes to camera)
-  --mode deploy         Pure-RAM deploy into /tmp_bt (MenuTouchFull v3.2 + LookPicker v2.2.4 Chinese UI / 6-axis tuning / SD /ZVC/ LUT hot-import / long-press MENU overlay)
+  --mode deploy         Pure-RAM deploy into /tmp_bt (MenuTouchFull v3.5.4 + LookPicker v2.2.4 Chinese UI / 6-axis tuning / SD /ZVC/ LUT hot-import / long-press MENU overlay)
   --mode status         Read-only dump of /tmp_bt status & logs
 """
 from __future__ import annotations
@@ -86,7 +86,7 @@ class PayloadSpec:
     expected_sha256: str
 
 
-# Locked Stage 1 Beta manifest (total = 174,828 B = 170.7 KiB)
+# Locked Stage 1 Beta manifest (total = 194,904 B = 190.3 KiB)
 BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
     PayloadSpec(
         rel_src="payloads/01_loader/mlv2_guard_compact.elf",
@@ -120,8 +120,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/02_mods/MenuTouchFull.mod",
         camera_dest="/tmp_bt/mods/MenuTouchFull.mod",
         mode="644",
-        expected_bytes=5104,
-        expected_sha256="2737a87ff12e72cd8436384da0f1ed60081822b7fde71b9834fdf29b93c65e2e",
+        expected_bytes=11568,
+        expected_sha256="1962fdc381ca24bc5be502c3d715cf2b3fbdb7ab30c849845735e6eb04346959",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/FocusBracket.mod",
@@ -134,8 +134,8 @@ BETA_PAYLOADS: tuple[PayloadSpec, ...] = (
         rel_src="payloads/02_mods/ScreenCal.mod",
         camera_dest="/tmp_bt/mods/ScreenCal.mod",
         mode="644",
-        expected_bytes=14056,
-        expected_sha256="72f8e76f7c2dd22dd0010fc0dacf57a9e75255971ee1d2bad5a7629201fc4258",
+        expected_bytes=16516,
+        expected_sha256="f31f2f1008ec1aad995863f9a439f06c7c9e02ce40b12233a93fd3de9e64129f",
     ),
     PayloadSpec(
         rel_src="payloads/02_mods/LookPicker.mod",

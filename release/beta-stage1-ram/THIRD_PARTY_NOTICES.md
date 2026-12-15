@@ -7,6 +7,10 @@
 > [`waisiwei17/sony-a7c-open-plugin`](https://github.com/waisiwei17/sony-a7c-open-plugin)
 > **v0.5.0**（快照 `f67871d`）为底座，合并其 **13 个提交**（v0.2.2-beta → v0.5.0）后叠加本项目的差异化功能。
 > 此前版本沿用的「7 个 / 8 个上游仓库」表述已作废，以本文件为准。
+> **V5.1 增量**：`payloads/02_mods/ScreenCal.mod`（v2.2.3）与
+> `payloads/02_mods/MenuTouchFull.mod`（v3.5.4）两个预编译件已于 2026-12-16 增量同步自
+> 同仓 **v0.5.1**（快照 `50ff2c5`），许可同为 PolyForm Noncommercial 1.0.0，
+> 本文件与 NOTICE 的 Required Notice 原文继续适用。
 
 ---
 
@@ -16,7 +20,7 @@
 
 | 上游仓库 | 快照 Commit | 原始许可证 | 本项目致谢与使用范围 |
 | --- | --- | --- | --- |
-| [`waisiwei17/sony-a7c-open-plugin`](https://github.com/waisiwei17/sony-a7c-open-plugin) | `f67871d`（v0.5.0） | **PolyForm Noncommercial 1.0.0** | **本项目 V5.0 的直接底座**。致谢其 SD-Boot 引导链、`deploy_a7c_beta.py` 部署工具族、`mlv2` 加载框架、`ScreenCal.mod` / `AspectCrop.mod` / `ShutterSound.mod` 等 mod、`release/v0.3-sd-boot/` 完整装机包与全套工程文档。本项目合并其 v0.2.2-beta → v0.5.0 共 **13 个提交**（`5c06087`），按语义解决 25 处冲突，并保留上游全部 `Required Notice:` 与 `LICENSE` 原文。 |
+| [`waisiwei17/sony-a7c-open-plugin`](https://github.com/waisiwei17/sony-a7c-open-plugin) | `f67871d`（v0.5.0） | **PolyForm Noncommercial 1.0.0** | **本项目 V5.0 的直接底座**。致谢其 SD-Boot 引导链、`deploy_a7c_beta.py` 部署工具族、`mlv2` 加载框架、`ScreenCal.mod` / `AspectCrop.mod` / `ShutterSound.mod` 等 mod、`release/v0.3-sd-boot/` 完整装机包与全套工程文档。本项目合并其 v0.2.2-beta → v0.5.0 共 **13 个提交**（`5c06087`），按语义解决 25 处冲突，并保留上游全部 `Required Notice:` 与 `LICENSE` 原文；2026-12-16 增量同步其 v0.5.1（快照 `50ff2c5`）的 `ScreenCal.mod` v2.2.3 与 `MenuTouchFull.mod` v3.5.4 两个预编译件（纯 RAM 载荷 `payloads/02_mods/`）。 |
 
 ### 1.2 加载框架与协议
 

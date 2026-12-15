@@ -64,6 +64,8 @@ MENU → 第 7 页 ★ (Mods) → 黑柔
 
 两个二进制取自上游 v0.5.1（`50ff2c5`），仓库里的 `MANIFEST.sha256` 与部署器 pin 表同步更新，CI 清单自检新增了 `release/v5.1-payload`。
 
+**两条安装路径都换成了这两个二进制**：SD 卡载荷（`release/v0.3-sd-boot/sd_card_files/mods/`）与纯 RAM 体验包（`release/beta-stage1-ram/payloads/02_mods/`）各一份，两边的部署器 pin 表与 `MANIFEST.sha256` 都已重算并通过 CI 清单自检。
+
 ### 2.3 ★ 写卡一次装齐 7 个模块
 
 黑柔模块随 `sd-boot` 载荷下发，`--mode prepare-sd` 一次写卡即装齐 **6 个原模块 + 黑柔 = 7 个**，不用手动拷文件。
@@ -141,6 +143,13 @@ python a7c_pack_lut_bundle.py inspect pack.bin
 
 **硬约束**：机身外置包上限 **12 个**（超限静默丢弃），单包 **1–18 款**。
 
+### 5.4 只用纯 RAM 体验包（`ram.zip`）
+
+`a7c-open-plugin-v5.1-ram.zip` 是**不需要 SD 卡底座**的纯内存方案，`ScreenCal` / `MenuTouchFull` 已同步到上游 v0.5.1 版本。但请注意两点：
+
+- **它不含「黑柔」模块**（`PsfTable.mod`）——黑柔随 SD 卡载荷与 `mist-overlay.zip` 交付，纯 RAM 路径下没有；
+- 它的开机自启 tar（`a7c-v50.tar`）仍是 **V5.0 验收过的构件**，相机单独重启会回到 tar 内的旧版 `ScreenCal` / `MenuTouchFull`；需要上游 v0.5.1 版本时，重新连电脑跑一次 `deploy_a7c_beta.py --mode deploy` 即可覆盖回去。
+
 ---
 
 ## 六、怎么用黑柔
@@ -159,6 +168,7 @@ python a7c_pack_lut_bundle.py inspect pack.bin
 - **弱档还没有实拍样本**：中 / 高两档已实测并量化（见第三节），弱档待补一张同机位 f/1.8 的照片。
 - 「Mod Status」关闭后恢复原厂锐度的实拍对比待补。
 - 取出 SD 卡冷启后第 7 页无「黑柔」行这一项待补（设计如此：卡上模块没了，菜单项自然消失）。
+- **纯 RAM 路径（`ram.zip`）不含黑柔模块**，黑柔只在 SD 卡路径下可用；RAM 路径的 `a7c-v50.tar` 开机链也仍是 V5.0 构件（见 5.4）。
 
 ---
 
