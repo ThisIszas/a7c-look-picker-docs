@@ -53,6 +53,7 @@
   - 严禁大范围 `/dev/mem` 物理内存扫描（`E0314`：导致 USB 掉线并触发整机重启）。
   - 严禁未经验证的单页 `/dev/mem` 读取（`E0647`：未映射洞区会触发 Sony 异常监视器热重启）以及对 `/dev/mem` 调用 `read()`。
   - 严禁通过读取 `/dev/stream` 抓屏（`E0297`：导致相机重启）。
+  - **严禁对 SD 卡块设备做任何操作**（2026-12-15 实机事故，见 `docs/PSF_SDCARD_PLAN.md` §7）：`/proc/partitions` 里能看到 `250 10 mmca10` / `250 11 mmca10p1`，但它们只是 Sony 私有 `mmc_hwip` 硬件 IP 的 Linux 侧外壳，真实卡 I/O 由机身自己的栈完成；用 `mknod` 建节点再 `mount -o ro` 去读它，会在 dmesg 打出 `mmc_hwip_system_off` 与 `end_request: I/O error, dev mmca10`，随后相机报「无法使用此存储卡，请取出并重新插入存储卡」。SD 卡内容只允许经机身 Fsys / 引导壳 `src/boot/a7c_sd_fs.h` 路径访问。
   - 严禁在同一请求或连续无间隔脚本内执行 `ptrace` `remove` + `install`（`resume` 耗时波动可达 12 ms ~ 74 s 且必定掉 USB）。
 - **相机 Shell 裁剪限制**：机内 BusyBox 没有 `sha256sum`、`xxd`、`tail`、`head`、`stat`、`df`、`ps`、`wc`、`printf`、`tr`，且 `dd` 不支持 `conv=notrunc`；所有哈希校验必须拉回宿主机计算。
 - **强制人工确认门禁**：凡涉及插拔 USB、切换相机设置/USB 模式、拔电池冷启动、或首次向真机写入任何文件（含 `/tmp_bt` RAM 写入），必须先停下来向用户说明操作内容、预期效果、风险与回退方案，获得明确确认后再执行。
