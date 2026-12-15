@@ -160,13 +160,13 @@ BOOT_SHELL_ARTIFACTS: tuple[BootArtifactSpec, ...] = (
     ),
 )
 
-# Locked SD card payloads (16 files, 335,864 B total; 6 .mod = 124,336 B <= 600 KiB limit)
+# Locked SD card payloads (16 files, 344,788 B total; 6 .mod = 133,260 B <= 600 KiB limit)
 SD_CARD_ARTIFACTS: tuple[SdFileSpec, ...] = (
     SdFileSpec(
         rel_src="sd_card_files/mods/MenuTouchFull.mod",
         sd_rel_dest="mods/MenuTouchFull.mod",
-        expected_bytes=5104,
-        expected_sha256="2737a87ff12e72cd8436384da0f1ed60081822b7fde71b9834fdf29b93c65e2e",
+        expected_bytes=11568,
+        expected_sha256="1962fdc381ca24bc5be502c3d715cf2b3fbdb7ab30c849845735e6eb04346959",
     ),
     SdFileSpec(
         rel_src="sd_card_files/mods/LookPicker.mod",
@@ -189,8 +189,8 @@ SD_CARD_ARTIFACTS: tuple[SdFileSpec, ...] = (
     SdFileSpec(
         rel_src="sd_card_files/mods/ScreenCal.mod",
         sd_rel_dest="mods/ScreenCal.mod",
-        expected_bytes=14056,
-        expected_sha256="72f8e76f7c2dd22dd0010fc0dacf57a9e75255971ee1d2bad5a7629201fc4258",
+        expected_bytes=16516,
+        expected_sha256="f31f2f1008ec1aad995863f9a439f06c7c9e02ce40b12233a93fd3de9e64129f",
     ),
     SdFileSpec(
         rel_src="sd_card_files/mods/FocusBracket.mod",
