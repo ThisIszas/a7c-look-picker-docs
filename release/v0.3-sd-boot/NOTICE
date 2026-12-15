@@ -38,6 +38,10 @@ https://github.com/waisiwei17/sony-a7c-open-plugin
    本项目向全部上游开源研究仓库致谢（完整列表与原始许可证见 THIRD_PARTY_NOTICES.md）。
    各上游组件版权、快照与原始许可（MIT / CC BY-NC-SA 4.0 / GPL / PolyForm NC 1.0.0）
    均归其各自原作者所有。
+   上游快照：本发布包底座为 waisiwei17/sony-a7c-open-plugin v0.5.0（快照 f67871d）；
+   其中 sd_card_files/mods/ScreenCal.mod（v2.2.3）与 sd_card_files/mods/MenuTouchFull.mod
+   （v3.5.4）两个预编译件已于 2026-12-16 增量同步自同仓 v0.5.1（快照 50ff2c5），
+   许可仍为 PolyForm Noncommercial 1.0.0。
 
 4. 商标与免责声明
    Sony、α7C、ILCE-7C、BIONZ X 为 Sony Corporation 注册商标。本项目为独立非官方社区研究，

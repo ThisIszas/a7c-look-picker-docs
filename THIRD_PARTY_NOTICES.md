@@ -7,6 +7,10 @@
 > [`waisiwei17/sony-a7c-open-plugin`](https://github.com/waisiwei17/sony-a7c-open-plugin)
 > **v0.5.0**（快照 `f67871d`）为底座，合并其 **13 个提交**（v0.2.2-beta → v0.5.0）后叠加本项目的差异化功能。
 > 此前版本沿用的「7 个 / 8 个上游仓库」表述已作废，以本文件为准。
+>
+> **2026-12-16 增量同步**：`ScreenCal.mod`（v2.2.3）与 `MenuTouchFull.mod`（v3.5.4）两个
+> 预编译件已更新为同仓 **v0.5.1**（快照 `50ff2c5`）版本，其余底座仍为 v0.5.0（`f67871d`）；
+> 两者许可同为 PolyForm Noncommercial 1.0.0，Required Notice 原文继续适用。
 
 ---
 

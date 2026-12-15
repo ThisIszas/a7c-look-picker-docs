@@ -3,6 +3,12 @@
 本项目得以落地，离不开开源相机逆向与微单插件社区诸多先行者的研究、工具与公开文档。
 以下完整列出本项目参考、研究或按原许可证封装调用的上游开源项目，致以诚挚感谢，并严格保留其原始版权与许可声明。
 
+> **上游快照**：本发布包底座为官方上游 `waisiwei17/sony-a7c-open-plugin` **v0.5.0**（快照
+> `f67871d`）；`sd_card_files/mods/ScreenCal.mod`（v2.2.3）与
+> `sd_card_files/mods/MenuTouchFull.mod`（v3.5.4）两个预编译件已于 2026-12-16 增量同步自
+> 同仓 **v0.5.1**（快照 `50ff2c5`），许可同为 PolyForm Noncommercial 1.0.0，
+> 本文件与 NOTICE 的 Required Notice 原文继续适用。
+
 ---
 
 ## 一、上游参考与依赖仓库总表
