@@ -1,7 +1,7 @@
 # AI Agent 零失误安全部署与升级手册 — Sony α7C (ILCE-7C FW 2.00) `v0.5.0`
 
 > **官方发布地址**：**[https://github.com/waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)**
-> **当前发行内容**：SD 卡脱机自动加载底座 + **`MenuTouchFull` v3.2** + **`LookPicker` v4（内置 18 档 + 卡面自带 `/ZVC/` 10 个滤镜包 / 98 款）** + **`AspectCrop` v1.0（构图遮罩与无损裁切）** + **`ShutterSound` v2.1（自定义快门音 + `a7c_sound_studio.html`）** + **`ScreenCal` v2.1（实时硬件屏幕校色）** + **`FocusBracket`（对焦包围浮层）**
+> **当前发行内容**：SD 卡脱机自动加载底座 + **`MenuTouchFull` v3.2** + **`LookPicker` v2.2.3（内置 18 档 + 扩展 11 档包 `a7c_extra_11.bin`）** + **`AspectCrop` v1.0（构图遮罩与无损裁切）** + **`ShutterSound` v2.1（自定义快门音 + `a7c_sound_studio.html`）** + **`ScreenCal` v2.1（实时硬件屏幕校色）**
 > **可审计安全性**：部署器 `deploy_a7c_sd_boot.py` 与 `vendor_usb/` **全明文开源**，内置固件双重版本锁、第三方钩子冲突硬拦截与 `MANIFEST.sha256` 校验，**绝不触碰 `/usr`、`/system` 或任何原厂固件分区**，且随时支持一键 `--mode uninstall` 彻底还原。
 
 ---
@@ -42,17 +42,17 @@
 
 ## Step 1：获取 `release/v0.3-sd-boot/` 发行目录
 
-推荐让用户从本仓库 GitHub Releases 下载最新 **`a7c-open-plugin-v5.0-sd-boot.zip`** 并解压（若用户更偏好手工操作，可指引其查阅同目录的 `MANUAL_INSTALL.md`）；或用 Git 稀疏检出仅拉取发行包目录：
+推荐让用户从 GitHub Releases 下载最新 **`a7c-open-plugin-v0.5.0-sd-boot.zip`** 并解压（若用户更偏好手工操作，可指引其查阅同目录的 `MANUAL_INSTALL.md`）；或用 Git 稀疏检出仅拉取发行包目录：
 
 ```powershell
-git clone --filter=blob:none --no-checkout --depth 1 https://github.com/harrisonzhenghanyu-web/a7c-look-picker.git a7c-sd-boot
+git clone --filter=blob:none --no-checkout --depth 1 https://github.com/waisiwei17/sony-a7c-open-plugin.git a7c-sd-boot
 cd a7c-sd-boot
 git sparse-checkout set release/v0.3-sd-boot
 git checkout
 cd release\v0.3-sd-boot
 ```
 
-检查目录下必须存在：`deploy_a7c_sd_boot.py`、`install_windows.bat`、`a7c_pack_lut_bundle.py`、`a7c_sound_studio.html`、`MANIFEST.sha256`、`requirements.txt`、`vendor_usb\`、`payloads\boot_shell\`（6 个文件）与 `sd_card_files\`（`mods\` 6 个 `.mod` + `ZVC\` 10 个 `.bin` 滤镜包 / 98 款）。
+检查目录下必须存在：`deploy_a7c_sd_boot.py`、`install_windows.bat`、`a7c_pack_lut_bundle.py`、`a7c_sound_studio.html`、`MANIFEST.sha256`、`requirements.txt`、`vendor_usb\`、`payloads\boot_shell\`（6 个文件）与 `sd_card_files\`（`mods\` 5 个 `.mod` + `ZVC\a7c_extra_11.bin`）。
 
 ---
 
@@ -75,8 +75,7 @@ python -m venv .venv
 ```powershell
 .\.venv\Scripts\python.exe -B deploy_a7c_sd_boot.py --mode prepare-sd --sd-dir F:\
 ```
-- 本操作**完全保留**卡里原有的照片目录与已有的 `/ZVC/*.bin` 滤镜，只写入最新的 6 个插件（`mods/MenuTouchFull.mod`、`mods/LookPicker.mod`、`mods/AspectCrop.mod`、`mods/ShutterSound.mod`、`mods/ScreenCal.mod`、`mods/FocusBracket.mod`）与 10 个滤镜包（`ZVC/*.bin`，共 98 款）并自动回读校验 SHA-256。
-- 若卡里还留着旧版的 `ZVC/a7c_extra_11.bin`，它与新的 `ZVC/索尼理光扩展-11款.bin` **字节完全相同**，建议手动删掉旧文件，避免导入页出现重复项。
+- 本操作**完全保留**卡里原有的照片目录与已有的 `/ZVC/*.bin` 滤镜，只写入最新的 5 个插件（`mods/MenuTouchFull.mod`、`mods/LookPicker.mod`、`mods/AspectCrop.mod`、`mods/ShutterSound.mod`、`mods/ScreenCal.mod`）与扩展包 `ZVC/a7c_extra_11.bin` 并自动回读校验 SHA-256。
 - 完成后让用户把 SD 卡插回相机（若用户已是 `v0.3.x` / `v0.4.0` SD-boot 机身，可直接跳到 Step 6 拔电池冷启动验收！）。
 
 ---
@@ -112,7 +111,7 @@ python -m venv .venv
 
 1. 让用户拔掉 USB 线 → 相机电源拨 `OFF` → **拔出电池静置 30 秒以上**；
 2. 确认插着刚才写好的 SD 卡、蓝牙保持开启，装回电池并开机；
-3. **静等约 10～20 秒**，按 `MENU` 验证顶栏第 7 页 **`Mods`**，逐一确认 `Menu Touch Full`、`Look Picker`（含 `[导入]` 页 10 个滤镜包 / 98 款）、`Aspect Crop`（构图遮罩 / 无损裁切输出至 `SD:/CROP/`）、`快门音效`（支持 `◀▶` 静默切音效、`OK` 试听与 `/SOUNDS/*.bin`）、**`屏幕校色`**（`ScreenCal`：首开默认 `01 标准自然`，`上/下` 切预设、`OK` 确认收起、取景与回放直调）与 **`对焦包围`**（`FocusBracket`：张数 / 步进 / 延迟可调）；
+3. **静等约 10～20 秒**，按 `MENU` 验证顶栏第 7 页 **`Mods`**，逐一确认 `Menu Touch Full`、`Look Picker`（含 `[导入]` 页 `a7c_extra_11`）、`Aspect Crop`（构图遮罩 / 无损裁切输出至 `SD:/CROP/`）、`快门音效`（支持 `◀▶` 静默切音效、`OK` 试听与 `/SOUNDS/*.bin`）与 **`屏幕校色`**（`ScreenCal`：首开默认 `01 标准自然`，`上/下` 切预设、`OK` 确认收起、取景与回放直调）；
    - *注：若刚开机太快按了 `MENU` 暂时只看到 6 页，退回取景画面多等几秒再按 `MENU` 即可。*
 4. **日常切换“插件卡 ↔ 普通卡恢复原厂”口诀**：请告知用户——更换普通卡恢复原厂 6 页签或换回插件卡启用时，**直接拔插一次电池**即是最干净、100% 稳定的切态方式。
 

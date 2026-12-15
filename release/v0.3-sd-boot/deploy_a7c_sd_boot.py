@@ -160,7 +160,7 @@ BOOT_SHELL_ARTIFACTS: tuple[BootArtifactSpec, ...] = (
     ),
 )
 
-# Locked SD card payloads (16 files, 335,864 B total; 6 .mod = 124,336 B <= 600 KiB limit)
+# Locked SD card payloads (6 files, 144,012 B total; 5 .mod = 120,272 B <= 600 KiB limit)
 SD_CARD_ARTIFACTS: tuple[SdFileSpec, ...] = (
     SdFileSpec(
         rel_src="sd_card_files/mods/MenuTouchFull.mod",
@@ -172,7 +172,7 @@ SD_CARD_ARTIFACTS: tuple[SdFileSpec, ...] = (
         rel_src="sd_card_files/mods/LookPicker.mod",
         sd_rel_dest="mods/LookPicker.mod",
         expected_bytes=63044,
-        expected_sha256="98f4b4738c35ee5670efc8a13a83bb19b6dbbbaa4444913f24b1c48087ed14de",
+        expected_sha256="632d42c519ba745e2730820804dafed18484539eed554f9cce405d410b3256ff",
     ),
     SdFileSpec(
         rel_src="sd_card_files/mods/AspectCrop.mod",
@@ -193,70 +193,10 @@ SD_CARD_ARTIFACTS: tuple[SdFileSpec, ...] = (
         expected_sha256="72f8e76f7c2dd22dd0010fc0dacf57a9e75255971ee1d2bad5a7629201fc4258",
     ),
     SdFileSpec(
-        rel_src="sd_card_files/mods/FocusBracket.mod",
-        sd_rel_dest="mods/FocusBracket.mod",
-        expected_bytes=4064,
-        expected_sha256="85bd300114b9d590b24540a4466fb4dcee16eea333b877a19396987958f18740",
-    ),
-    SdFileSpec(
-        rel_src="sd_card_files/ZVC/索尼-10款.bin",
-        sd_rel_dest="ZVC/索尼-10款.bin",
-        expected_bytes=21584,
-        expected_sha256="a1191d20613c9a433ff8c6806c145773b96772255c5a18bf44474a4ed475416d",
-    ),
-    SdFileSpec(
-        rel_src="sd_card_files/ZVC/富士-12款.bin",
-        sd_rel_dest="ZVC/富士-12款.bin",
-        expected_bytes=25896,
-        expected_sha256="aea11c73fc5b6d1c4e303d29f83c6db45206c50ff3f9a45fdc9860e3b4bdb7ee",
-    ),
-    SdFileSpec(
-        rel_src="sd_card_files/ZVC/徕卡-12款.bin",
-        sd_rel_dest="ZVC/徕卡-12款.bin",
-        expected_bytes=25896,
-        expected_sha256="138d6b676248da3f53997fcfad4f865f9aca6914f2ac576329ca908a7f299b32",
-    ),
-    SdFileSpec(
-        rel_src="sd_card_files/ZVC/柯达-14款.bin",
-        sd_rel_dest="ZVC/柯达-14款.bin",
-        expected_bytes=30208,
-        expected_sha256="48228867a0b875ae7aaa90e8d3857e0dfe99234a6d7a997a6ca2aa5f9c254692",
-    ),
-    SdFileSpec(
-        rel_src="sd_card_files/ZVC/理光-6款.bin",
-        sd_rel_dest="ZVC/理光-6款.bin",
-        expected_bytes=12960,
-        expected_sha256="630eb3deb861b3c79a59c14a363d63859fdd82ea19d137a0138d7cf674a9204a",
-    ),
-    SdFileSpec(
-        rel_src="sd_card_files/ZVC/索尼理光扩展-11款.bin",
-        sd_rel_dest="ZVC/索尼理光扩展-11款.bin",
+        rel_src="sd_card_files/ZVC/a7c_extra_11.bin",
+        sd_rel_dest="ZVC/a7c_extra_11.bin",
         expected_bytes=23740,
         expected_sha256="3abfd10cf09fe47ecfc692466058b2e6b3e38166d50da415aa54e7d05dcdae56",
-    ),
-    SdFileSpec(
-        rel_src="sd_card_files/ZVC/我们的混合-18款.bin",
-        sd_rel_dest="ZVC/我们的混合-18款.bin",
-        expected_bytes=38832,
-        expected_sha256="c2918b7b3a70574ae6f1cffed82ec5b7e9261adbb27af28e0c7b3e1159b6c705",
-    ),
-    SdFileSpec(
-        rel_src="sd_card_files/ZVC/哈苏-5款.bin",
-        sd_rel_dest="ZVC/哈苏-5款.bin",
-        expected_bytes=10804,
-        expected_sha256="340beb5c93ad073f15122eb9d19f98511e6f43a5b87eb6066ba1f990d351830b",
-    ),
-    SdFileSpec(
-        rel_src="sd_card_files/ZVC/阿莱-2款.bin",
-        sd_rel_dest="ZVC/阿莱-2款.bin",
-        expected_bytes=4336,
-        expected_sha256="e66ebbd66aeaad32ac2d9f87aade499ad5fc2abe013808ec803b021006696ef9",
-    ),
-    SdFileSpec(
-        rel_src="sd_card_files/ZVC/星星推荐-8款.bin",
-        sd_rel_dest="ZVC/星星推荐-8款.bin",
-        expected_bytes=17272,
-        expected_sha256="dd5478868e6fc8e59db2cd00a80aae4e04b2c75818483ed78b01699d9a9c4041",
     ),
 )
 

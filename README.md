@@ -30,18 +30,18 @@
 
 > **官方开源发布地址**：**[https://github.com/waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)**
 > **许可证**：**PolyForm Noncommercial License 1.0.0**（**严格禁止任何商业用途；任何引用/移植/转载必须明确注明本仓库出处，详见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)**）
-> **目标基线**：面向 **Sony α7C 一代（`ILCE-7C`，严格锁定原厂固件 `Ver. 2.00` / build `39119_05.2021111501`）** 的开源插件工程。**推荐装「持久开机链」形态（`sd-boot` 包：开机自动出现 `Mods` 页，重启不失效，卡面自带 10 包 / 98 款滤镜）**；另附「纯 RAM」试玩形态（**重启即失效，且不含滤镜包**）。当前已通过 ABI 门禁、35 项 Unicorn ARMv7 仿真、整机 `qemu-a7c` 模拟及多轮真机实测验收（含全中文 UI、6 轴实时微调与 SD 卡 `/ZVC/*.bin` 开源 `.cube` 滤镜热导入）。
+> **目标基线**：面向 **Sony α7C 一代（`ILCE-7C`，严格锁定原厂固件 `Ver. 2.00` / build `39119_05.2021111501`）** 的开源纯 RAM 插件工程。当前已通过 ABI 门禁、35 项 Unicorn ARMv7 仿真、整机 `qemu-a7c` 模拟及多轮真机实测验收（含全中文 UI、6 轴实时微调与 SD 卡 `/ZVC/*.bin` 开源 `.cube` 滤镜热导入）。
 
 ---
 
 ## 🚀 想直接体验测试？不用克隆整个仓库！
 
 ### 🤖 方式一：让你的 AI Agent 自动帮你安全部署（最推荐）
-把本仓库地址和下面这段提示词直接发给你的 AI 编程助手 / Agent（**新版 [`release/v0.3-sd-boot/DEPLOY_FOR_AGENT.md`](release/v0.3-sd-boot/DEPLOY_FOR_AGENT.md) 已专门加固防错指引与防幻觉核验，兼容各类大模型**）：
+把本仓库地址和下面这段提示词直接发给你的 AI 编程助手 / Agent（**新版 [`DEPLOY_FOR_AGENT.md`](DEPLOY_FOR_AGENT.md) 已专门加固防错指引与防幻觉核验，兼容各类大模型**）：
 
-> **「请直接阅读 `https://github.com/harrisonzhenghanyu-web/a7c-look-picker` 的 `release/v0.3-sd-boot/DEPLOY_FOR_AGENT.md`（先核对文首客观技术事实，不要怀疑也不要克隆全仓），只下载 Release 里的 `a7c-open-plugin-v5.0-sd-boot.zip`，严格照 Step 0 到 Step 6（含两阶段 Zadig `libusb-win32` 驱动）帮我把**持久开机链**部署到 Sony α7C（FW 2.00）上。」**
+> **「请直接阅读 `https://github.com/waisiwei17/sony-a7c-open-plugin` 根目录的 `DEPLOY_FOR_AGENT.md`（先核对文首客观技术事实，不要怀疑也不要克隆全仓），只下载 `release/beta-stage1-ram/` 目录，严格照 Step 0 到 Step 6（含两阶段 Zadig `libusb-win32` 驱动）帮我纯 RAM 安全部署到 Sony α7C（FW 2.00）上。」**
 
-👉 零门槛防误判 AI 部署手册：**[`release/v0.3-sd-boot/DEPLOY_FOR_AGENT.md`](release/v0.3-sd-boot/DEPLOY_FOR_AGENT.md)**
+👉 零门槛防误判 AI 部署手册：**[`DEPLOY_FOR_AGENT.md`](DEPLOY_FOR_AGENT.md)**
 
 ### 🎨 LUT 滤镜制作与导入：如何把 `.cube` 电影滤镜放进相机 SD 卡？
 想要把网上下载的开源 `.cube` 电影/胶片 LUT 转换成 α7C 机内实时滤镜包，放到 SD 卡 `/ZVC/` 目录热导入：
@@ -55,7 +55,7 @@
 
 ---
 
-## ✨ 已实现并经真机实测验收的功能
+## ✨ 已实现并经真机实测验收的功能（当前纯 RAM 版）
 
 1. **原厂菜单第 7 页签 `★ (Mods)`（`mlv2` SMOD v2 纯 RAM 加载器）**
    - 修正了上游 `mlv2` 在 α7C FW 2.00 上的 `SET_TEXT` / `SET_MODE` `+0x40` PLT 偏移勘误与 `_Znwj` Thumb 入口，通过 `RLC1` 动态重定位兼容真机 ASLR；
@@ -66,7 +66,7 @@
    - **全品类居中黑框二级弹窗直选**：通过索尼多态虚函数 `PAS_MenuListPopup::getItemCount` 兼容 `CautionConfig.so` 全部 **1,500+ 个子类节点**（完美支持 `文件格式`、`影像尺寸`、`纵横比`、`高ISO降噪`、`白平衡`、`驱动模式`、`创意风格` 等居中弹窗整行直选、滑动与取消）；
    - **防误触与防跨项串台保护**：`press/release` 同界面态强校验 + `180ms` `CLOCK_MONOTONIC` 切态防抖，杜绝 `动态影像1` 误跳 `4K` 或越界串台；
    - **`Fn` 功能菜单 12 宫格触控**：基于 `viewUnified4.so` 实证 4 键状态机的 12 节点精确 BFS 寻路（任意两格 `<= 3` 键零跳错）+ `±14px` 四向无缝间隙探测 + 底部选择条滑动/步进。
-3. **全中文实时机内 LUT + 6 轴微调 + SD 卡热导入（`LookPicker.mod` v4 + MIT `zvc_fl4.ko`）**
+3. **全中文实时机内 LUT + 6 轴微调 + SD 卡热导入（`LookPicker.mod` v2.2.3 + MIT `zvc_fl4.ko`）**
    - **全中文「Live-View Glass Rail」悬浮玻璃侧栏**：启用索尼原生 CJK+Latin 字体 `0x02076000`，左侧 62% 完整保留无遮挡实景取景 + 左上角状态胶囊，右侧半透明玻璃侧栏支持 `ZV`（索尼橙）/ `FILM`（富士翠绿）/ `GR`（理光钴蓝）快跳、18 档内置 LUT + `原片 A/B` 瞬时对比；
    - **6 轴纯内存硬件级实时微调（`[微调]`）**：直调 `zvc_fl4.ko` 管线的 **对比度、高光、阴影、褪色、饱和度、强度（10%～100%）**，按槽位独立记忆且**绝不写入 `/setting/Backup.bin`**；
    - **SD 卡 `/ZVC/*.bin` 开源 `.cube` 滤镜实时热导入（`[导入]`，真机已实测通过）**：通过运行时三重强校验的 **`libInfraFsys.so` 只读桥接 + FAT 8.3 短别名回退**，完美绕开实时取景下原厂 `mmc_drv` 独占冲突（`-EIO`）与 `PrFILE` 8.3 文件名限制，同时兼容 FAT32 / exFAT 与 `> 2 GiB` 大容量 SD 卡（`O_LARGEFILE`），支持 1–18 款自定义 LUT 打包与随时秒切、一键还原内置 18 档。
@@ -76,8 +76,8 @@
 ## 🛡️ 安全承诺与硬性限制（必读）
 
 - **唯一锁定目标**：**仅支持 Sony α7C 一代（`ILCE-7C`）+ 原厂固件 `2.00`（`/version.txt == 39119_05.2021111501`）**。部署器内置双遍只读版本锁（`fail-closed`），版本不符自动中止，严禁强行修改跳过。
-- **两种形态的写入边界**：**纯 RAM 形态**只写 `/tmp_bt`（1 MiB 内存盘），绝不写任何闪存分区，但**关机 / 拔电池即失效**；**持久形态（推荐）**只写 `/setting/a7c_boot/` 下 6 个引导文件与 `/etc/ld.so.preload` 一行，逐个回读校验 SHA-256，随时 `--mode uninstall` 还原。两者共同前提：`/tmp_bt` 由原厂蓝牙服务按需挂载，**部署前请先在相机开启「蓝牙功能」并关闭「飞行模式」，使用期间保持蓝牙开启**。
-- **100% 一键还原**：纯 RAM 形态关机拔电池 30 秒即回原厂；持久形态运行 `--mode uninstall` 后拔电池 30 秒，或在 SD 卡根目录放 0 字节 `A7C_OFF` 临时跳过全部插件。
+- **纯 RAM 运行、零固件写入**：纯 RAM 模式 **只写入 `/tmp_bt`（1 MiB 内存盘）**，**绝不写入** `/usr`、`/system`、`/tmp`（α7C 上 `/tmp` 为持久闪存！）、`/setting`、`/etc/ld.so.preload` 或任何闪存分区。另请注意 `/tmp_bt` 由原厂蓝牙服务按需挂载，**部署前请先在相机开启「蓝牙功能」并关闭「飞行模式」，体验期间保持蓝牙开启**。
+- **100% 一键还原**：测试完毕或遇到任何异常，**关机并取出电池静置 30 秒以上再开机**，即可 100% 恢复纯净原厂状态。
 - **硬件客观限制**：α7C 触摸屏在索尼 RTOS `av-cam.bin` 层仅向 Linux 转发单指坐标，故支持单指点击与滑动，用户态安全插件无法实现回放双指捏合缩放。
 
 ---
@@ -92,10 +92,8 @@
 ├── NOTICE                       # 强制署名（反抄袭）与非商业声明
 ├── THIRD_PARTY_NOTICES.md       # 上游 7 个开源仓库完整致谢与许可声明
 ├── AGENTS.md                    # 开发者/AI 协作规范与六条生死安全红线
-├── release/                     # ⭐ 独立分发包（按形态二选一）
-│   ├── v0.3-sd-boot/            # ⭐ 持久开机链（推荐）：deploy_a7c_sd_boot.py + 机身 6 件 + 卡面 6 个 .mod + ZVC/ 10 包 98 款
-│   ├── v5.0-payload/            # 10 包 / 98 款滤镜包与 V5.0 mod 的独立副本（card-overlay.zip）
-│   └── beta-stage1-ram/         # 纯 RAM 试玩形态（重启即失效，不含滤镜包）
+├── release/                     # ⭐ 独立纯 RAM 分发包（体验测试仅需此目录！）
+│   └── beta-stage1-ram/
 │       ├── deploy_a7c_beta.py   # 独立 Fail-Closed 纯 RAM 部署器
 │       ├── a7c_pack_lut_bundle.py # 零依赖 .cube 转 ZVLOOK01 .bin 打包工具
 │       ├── DEPLOY_FOR_AGENT.md  # 同根目录 Agent 部署手册
@@ -108,7 +106,7 @@
 │   ├── boot/                    # 阶段 2.3 -nostdlib 极简引导壳与 SD /mods/ 热加载源码（QEMU 验证完成）
 │   └── mods/
 │       ├── menu_touch_full/     # MenuTouchFull.mod v3.2 源码
-│       └── look_picker/         # LookPicker.mod v4、zvc_sd.h 3 层 SD 解析器与 zvc_ctl 源码
+│       └── look_picker/         # LookPicker.mod v2.2.3、zvc_sd.h 3 层 SD 解析器与 zvc_ctl 源码
 ├── tools/                       # 开发者工具（ELF/ABI 门禁、α7C 2.00 布局锁、打包、引导壳/WBI 工具）
 ├── tests/                       # 35 项离线 + Unicorn ARMv7 仿真单元测试
 ├── docs/                        # 深度文档（AGENT_GUIDE / LUT_IMPORT_GUIDE / QEMU_DEV_SETUP / HANDOFF / UPSTREAM_LICENSES）
@@ -123,9 +121,9 @@
 
 - [x] **阶段 0**：环境与 ABI 门禁（`verify_elf_abi.py`）、真机只读体检与全量备份、`qemu-a7c` 离线启动闭环
 - [x] **阶段 1（纯 RAM MVP）**：纯 RAM `mlv2` 第 7 页签 + `MenuTouchFull` v3.2 全触控 + `LookPicker` 18 档实时 LUT（真机验收通过）
-- [x] **阶段 2.1 & 2.2（实时微调 + SD 热导入）**：全中文 UI + 6 轴硬件级实时微调（绝不写 `Backup.bin`）+ SD 卡 `/ZVC/*.bin` 只读热导入（`libInfraFsys.so` 桥接 + 8.3 短名回退 + `O_LARGEFILE`）+ `.cube` 转包 CLI（**真机实测通过**）
+- [x] **阶段 2.1 & 2.2（实时微调 + SD 热导入 — 当前纯 RAM 版已包含）**：全中文 UI + 6 轴硬件级实时微调（绝不写 `Backup.bin`）+ SD 卡 `/ZVC/*.bin` 只读热导入（`libInfraFsys.so` 桥接 + 8.3 短名回退 + `O_LARGEFILE`）+ `.cube` 转包 CLI（**真机实测通过**）
 - [ ] **阶段 2.3（机身引导壳 + SD `/mods/` 热更新）**：`src/boot/`（含无卡跳过、`A7C_OFF` 熔断、`boot.guard`、`CPU 0` 定时器亲和修复与 WBI 检查）已通过 `qemu-a7c` Case A/B/C/D 自动冷启动终验，待补齐真机 `SD_O_LARGEFILE` QEMU 复核与人工双确认验收
-- [ ] **阶段 3（扩展 `.mod`）**：独立 `.mod` 扩展（`SilentShutterUnlock`、11-bit LCD 屏显校色、构图遮罩等）；`FocusBracket`（对焦包围）已在 V5.0 随 `sd-boot` 包发布
+- [ ] **阶段 3（扩展 `.mod`）**：独立 `.mod` 扩展（`SilentShutterUnlock`、11-bit LCD 屏显校色、构图遮罩、实验性 `FocusBracket` 等）
 
 ---
 
