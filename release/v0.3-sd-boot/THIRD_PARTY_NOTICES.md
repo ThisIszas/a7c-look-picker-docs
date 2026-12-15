@@ -59,3 +59,13 @@ SOFTWARE.
    - 任何引用、移植、二次开发或分发，均必须在显眼位置注明来源 **[https://github.com/waisiwei17/sony-a7c-open-plugin](https://github.com/waisiwei17/sony-a7c-open-plugin)** 并保留 `Required Notice:` 声明。
 2. **第三方开源 `.cube` 3D LUT 素材说明**：
    - 用户如自行使用 `a7c_pack_lut_bundle.py` 将社区开源 `.cube` LUT（例如采用 MIT 或 CC-BY-4.0 许可的公开胶片/电影模拟 LUT）打包进 SD 卡 `/ZVC/*.bin` 分享给他人进行非商业测试，请务必遵循原 `.cube` 作者的许可证要求，在旁附带 `CREDITS.txt` 注明原 LUT 仓库、作者姓名与许可证类型，切勿将他人的开源 LUT 当作自有商业素材售卖。
+
+---
+
+## 四、本包随附的 10 个 `/ZVC/` 滤镜包来源与许可
+
+本包的 `sd_card_files/ZVC/` 随附 10 个滤镜包 / 98 款（V5.0），逐包的来源、拟合参照与许可见同目录的 **[`ZVC_CREDITS.txt`](ZVC_CREDITS.txt)**。要点：
+
+- 品牌包（索尼 / 富士 / 徕卡 / 柯达 / 理光）由 `dino2048/ZV-E10-Custom-LUT` 的发布包数据转换而来，仅含数据文件，不含上游源码；其中柯达 13 款与 CineStill 800T 参照 GlassMeter（Glass Works，CC BY 4.0），署名要求：`Film looks by Glass Works, used under CC BY 4.0`。
+- `索尼理光扩展-11款.bin` 即上游 open-plugin 扩展包 `a7c_extra_11.bin`（字节相同），PolyForm Noncommercial 1.0.0。
+- `哈苏-5款.bin` / `阿莱-2款.bin` / `星星推荐-8款.bin` 走 `bheesma/V-Log-Alchemy`（Apache-2.0）的渲染路径与 `Dathinel/rodaje-camaras`（CC0-1.0）的公开公式现算，属社区复刻，**未再分发任何 ARRI / Hasselblad 官方 LUT**。
