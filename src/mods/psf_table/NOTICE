@@ -1,0 +1,26 @@
+MIT License
+
+PsfTable.mod - "黑柔" (mist / soft focus) for the Sony ILCE-7C (FW 2.00).
+
+Required Notice:
+  - src/boot/a7c_boot_proto.h and src/boot/a7c_sd_fs.h are reused unchanged
+    from this repository (MIT, see src/boot/NOTICE).
+  - src/mlv2/pack_smod.py and src/mlv2/mod_v2.ld are reused unchanged from
+    this repository (MIT, see src/mlv2/NOTICE).
+  - The kernel coefficients are NOT taken from any third party project.  They
+    are derived from a textbook model (a narrow positive Gaussian core plus a
+    wide positive Gaussian skirt) and from the camera's own stock kernels.
+    The sign convention was established from the camera's own 2026-12-15
+    measurements: the body normalises a slot by its own sum, so an all
+    positive kernel softens while a negative core sharpens and rings.
+  - No code, data or constant from Sony ZVE10-Plugin (GPL-3.0) or from
+    Sony-ZVE-10-Camtool is present in this module.
+
+V5.1 changes:
+  - The table is generated on the camera from the stock table; the SD card no
+    longer has to carry a PSF binary.  The kernels travel as Q14 constants
+    (src/mods/psf_table/mist_kernels.h) generated from the single source of
+    truth src/mods/psf_table/mist_levels.json.
+  - The module carries a native SMOD submenu: the 黑柔 row opens it and the
+    柔光 row cycles 弱 / 中 / 高.  The core writes the selected index into the
+    module BSS and calls psf_mist_cfg(2) on a live change.
