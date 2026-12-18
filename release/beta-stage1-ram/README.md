@@ -17,7 +17,7 @@
   - `01_loader/`：`mlv2_guard_compact.elf`、`core.bin`、`mlv2.req`（SMOD v2 加载底座）
   - `02_mods/`：`MenuTouchFull.mod`（v3.5.4 原生菜单 + 1,500+ 子类居中弹窗 + `Fn` 12 宫格触控）、`LookPicker.mod`（v4 全中文玻璃侧栏：18 档内置 LUT + 6 轴纯内存实时微调 + SD 卡 `/ZVC/` 热导入）、`AspectCrop.mod`、`ShutterSound.mod`、`ScreenCal.mod`（v2.2.3）、`FocusBracket.mod`
   - `03_lut_kernel/`：`zvc_fl4.ko`（MIT 实时色彩管线内核模块）、`zvc_ctl.elf`（18 档目录加载器）、`NOTICE_MIT.txt`
-- ⚠️ **V5.1 范围说明**：本纯 RAM 包里的 `ScreenCal.mod`（v2.2.3）与 `MenuTouchFull.mod`（v3.5.4）已同步自上游 **v0.5.1**（快照 `50ff2c5`）；但**不含「黑柔」模块**（`PsfTable.mod`）—— 黑柔随 SD 卡载荷（`release/v0.3-sd-boot`）与 `mist-overlay` 增量包交付。`a7c-v50.tar` 开机链仍是 V5.0 验收过的构件，相机单独重启会回到 tar 内的旧版模块，需要上游 v0.5.1 版本请重新连电脑跑一次 `--mode deploy`。
+- ⚠️ **版本说明**：本纯 RAM 包里的 `ScreenCal.mod`（v2.2.3）与 `MenuTouchFull.mod`（v3.5.4）已同步自上游 **v0.5.1**（快照 `50ff2c5`）。`a7c-v50.tar` 开机链仍是 V5.0 验收过的构件，相机单独重启会回到 tar 内的旧版模块，需要上游 v0.5.1 版本请重新连电脑跑一次 `--mode deploy`。
 - `vendor_usb/` — 内置精简 MIT USB 通信层（源自 `Sony-PMCA-RE` 与 `zv-e10-toolkit`，附完整 MIT 许可）
 
 ## 3 步快速上手（人类手动 / Agent 自动皆可）

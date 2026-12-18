@@ -49,8 +49,7 @@ Thumbs.db
 release/beta-stage1-ram/bootchain_dumps/
 release/v0.3-sd-boot/sd_boot_logs/
 
-# DCV PSF tables derived from the camera flash dump: proprietary Sony data,
-# regenerable with tools/a7c_dcv_psf.py, never committed
+# Firmware-derived lookup tables: proprietary Sony data, never committed
 dcv_psf_table*.bin
 *.zpsf
 

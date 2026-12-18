@@ -29,7 +29,6 @@ jobs:
           (cd release/beta-stage1-ram && sha256sum -c MANIFEST.sha256)
           (cd release/v0.3-sd-boot && sha256sum -c MANIFEST.sha256)
           (cd release/v5.0-payload && sha256sum -c MANIFEST.sha256)
-          (cd release/v5.1-payload && sha256sum -c MANIFEST.sha256)
           echo 'cb01b0365fe550f776161b5c57c140f173916a4b2cb8d975db6436a92ca48931  experimental/soft_skin_menu_fw200/SoftSkinMenu.mod' | sha256sum -c -
           cmp -s DEPLOY_FOR_AGENT.md release/beta-stage1-ram/DEPLOY_FOR_AGENT.md
           cmp -s docs/MANUAL_INSTALL.md release/v0.3-sd-boot/MANUAL_INSTALL.md
@@ -38,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os, zipfile
+          import os, re, zipfile
           from pathlib import Path
 
           tag = os.environ['RELEASE_TAG']
@@ -64,10 +63,23 @@ jobs:
           def add_file(zf, src, arc):
               put(zf, arc, Path(src).read_bytes())
 
+          def pick_notes(tag):
+              # Release notes follow the tag: RELEASE_V<major>.<minor>.md when it
+              # exists, otherwise the newest RELEASE_V*.md in the repository root.
+              m = re.match(r'^v(\d+)\.(\d+)', tag)
+              if m:
+                  cand = 'RELEASE_V%s.%s.md' % (m.group(1), m.group(2))
+                  if (root / cand).is_file():
+                      return cand
+              cands = sorted(p.name for p in root.glob('RELEASE_V*.md'))
+              if not cands:
+                  raise SystemExit('no RELEASE_V*.md release notes found in the repository root')
+              return cands[-1]
+
           dist = root / 'dist'
           dist.mkdir(exist_ok=True)
 
-          notes = 'RELEASE_V5.1.md' if tag.startswith('v5.1') else 'RELEASE_V5.0.md'
+          notes = pick_notes(tag)
 
           def build(name, src, prefix, extra):
               out = dist / name
@@ -81,11 +93,11 @@ jobs:
           build('a7c-open-plugin-' + tag + '-ram.zip', 'release/beta-stage1-ram', 'beta-stage1-ram', [])
           build('a7c-open-plugin-' + tag + '-sd-boot.zip', 'release/v0.3-sd-boot', 'v0.3-sd-boot', [])
           build('a7c-open-plugin-' + tag + '-card-overlay.zip', 'release/v5.0-payload', 'v5.0-payload', [])
-          if tag.startswith('v5.1'):
-              build('a7c-open-plugin-' + tag + '-mist-overlay.zip', 'release/v5.1-payload', 'v5.1-payload', [])
           build('a7c-open-plugin-' + tag + '-optional-soft-skin.zip', 'experimental/soft_skin_menu_fw200', 'optional-soft-skin', [
               ('experimental/soft_skin_menu_fw200/SoftSkinMenu.mod', 'mods/SoftSkinMenu.mod'),
           ])
+          (dist / 'NOTES.txt').write_text(notes + chr(10), encoding='utf-8')
+          print('release notes: %s' % notes)
           PY
           (cd dist && sha256sum *.zip > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
@@ -96,18 +108,12 @@ jobs:
           ZIP_RAM="a7c-open-plugin-${RELEASE_TAG}-ram.zip"
           ZIP_SD="a7c-open-plugin-${RELEASE_TAG}-sd-boot.zip"
           ZIP_OVL="a7c-open-plugin-${RELEASE_TAG}-card-overlay.zip"
-          ZIP_MIST="a7c-open-plugin-${RELEASE_TAG}-mist-overlay.zip"
           ZIP_OPT="a7c-open-plugin-${RELEASE_TAG}-optional-soft-skin.zip"
-          NOTES=RELEASE_V5.0.md
-          case "${RELEASE_TAG}" in
-            v5.1*) NOTES=RELEASE_V5.1.md ;;
-          esac
-          EXTRA=""
-          if [ -f "dist/${ZIP_MIST}" ]; then EXTRA="dist/${ZIP_MIST}"; fi
+          NOTES="$(cat dist/NOTES.txt)"
           TITLE="Sony alpha7C FW 2.00 V${RELEASE_TAG#v} (${RELEASE_TAG})"
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
-            gh release upload "${RELEASE_TAG}" "dist/${ZIP_RAM}" "dist/${ZIP_SD}" "dist/${ZIP_OVL}" ${EXTRA} "dist/${ZIP_OPT}" dist/SHA256SUMS.txt --clobber
+            gh release upload "${RELEASE_TAG}" "dist/${ZIP_RAM}" "dist/${ZIP_SD}" "dist/${ZIP_OVL}" "dist/${ZIP_OPT}" dist/SHA256SUMS.txt --clobber
             gh release edit "${RELEASE_TAG}" --draft=false --prerelease=false --latest --title "${TITLE}" --notes-file "${NOTES}"
           else
-            gh release create "${RELEASE_TAG}" "dist/${ZIP_RAM}" "dist/${ZIP_SD}" "dist/${ZIP_OVL}" ${EXTRA} "dist/${ZIP_OPT}" dist/SHA256SUMS.txt --latest --title "${TITLE}" --notes-file "${NOTES}"
+            gh release create "${RELEASE_TAG}" "dist/${ZIP_RAM}" "dist/${ZIP_SD}" "dist/${ZIP_OVL}" "dist/${ZIP_OPT}" dist/SHA256SUMS.txt --latest --title "${TITLE}" --notes-file "${NOTES}"
           fi

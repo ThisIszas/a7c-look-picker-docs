@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """MIT License - Objective A/B comparison of two camera JPEGs.
 
-The black-mist work needs a verdict that does not depend on somebody's eyes:
-did replacing the DCV PSF table actually change the captured frame?
+Camera work needs a verdict that does not depend on somebody's eyes:
+did the change on the camera actually change the captured frame?
 
 This tool decodes two JPEGs with Pillow (no numpy needed) and reports
 sharpness proxies on the same region of both frames:

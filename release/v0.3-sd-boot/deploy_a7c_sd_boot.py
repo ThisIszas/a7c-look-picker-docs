@@ -160,7 +160,7 @@ BOOT_SHELL_ARTIFACTS: tuple[BootArtifactSpec, ...] = (
     ),
 )
 
-# Locked SD card payloads (17 files, 347,200 B total; 7 .mod = 135,672 B <= 600 KiB limit)
+# Locked SD card payloads (16 files, 344,788 B total; 6 .mod = 133,260 B <= 600 KiB limit)
 SD_CARD_ARTIFACTS: tuple[SdFileSpec, ...] = (
     SdFileSpec(
         rel_src="sd_card_files/mods/MenuTouchFull.mod",
@@ -197,12 +197,6 @@ SD_CARD_ARTIFACTS: tuple[SdFileSpec, ...] = (
         sd_rel_dest="mods/FocusBracket.mod",
         expected_bytes=4064,
         expected_sha256="85bd300114b9d590b24540a4466fb4dcee16eea333b877a19396987958f18740",
-    ),
-    SdFileSpec(
-        rel_src="sd_card_files/mods/PsfTable.mod",
-        sd_rel_dest="mods/PsfTable.mod",
-        expected_bytes=2412,
-        expected_sha256="cbfb58b9a8319f2d6b801ee32013aa2ef7f37a55a6caa3fd9aff8c3114c670a0",
     ),
     SdFileSpec(
         rel_src="sd_card_files/ZVC/索尼-10款.bin",
