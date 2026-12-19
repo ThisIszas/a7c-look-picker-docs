@@ -168,6 +168,12 @@ python -B deploy_a7c_sd_boot.py --mode install --confirm-install --usb-backend a
 
 安装完成后同样**拔掉 USB → 关机拔电池 30 秒以上 → 装回开机等待 10～20 秒按 `MENU` 验收**。*(注：macOS 上如果系统自动挂载了相机存储盘导致 libusb 无法打开，请先在访达点击相机磁盘旁的 `弹出 ⏏` 按钮但保持 USB 线连着，再重跑 `--mode check-only`。)*
 
+> **Apple 芯片 Mac 安装补充（macOS 26.6.2，α7C FW 2.00 实测）**
+>
+> - **写入 10 个滤镜包却提示 20 包**：部署器可能把 exFAT 卡上以 `._` 开头的 `.bin` 也计入了总数。用 `ls -A` 查看卡上的 `ZVC` 目录，只移走经 `file` 确认为 AppleDouble 且有对应原文件的伴随文件，保留原滤镜。
+> - **只读检查报 `Access denied` 或在 `claim_interface` 处失败**：等命令退出后，改用系统「终端」并允许访问可移动卷。保持 USB 连接，用 `diskutil unmount "/Volumes/实际卷名"` 逐一卸载已确认属于相机的卷（含已挂载的 `PMHOME`）。
+> - 若权限仍不足，在已校验的发行包目录中将第 3 步的 `python` 换为 `sudo "$PWD/.venv/bin/python"`。确认 `Preflight PASS` 且检查正常退出后，若相机离线，重新连接并卸载相机卷，再用同样方式执行第 4 步。
+
 ---
 
 ## 四、日常切换、临时跳过与彻底卸载
