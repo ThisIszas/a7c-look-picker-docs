@@ -75,7 +75,8 @@ python -m venv .venv
 ```powershell
 .\.venv\Scripts\python.exe -B deploy_a7c_sd_boot.py --mode prepare-sd --sd-dir F:\
 ```
-- 本操作**完全保留**卡里原有的照片目录与已有的 `/ZVC/*.bin` 滤镜，只写入最新的 6 个插件（`mods/MenuTouchFull.mod`、`mods/LookPicker.mod`、`mods/AspectCrop.mod`、`mods/ShutterSound.mod`、`mods/ScreenCal.mod`、`mods/FocusBracket.mod`）与 10 个滤镜包（`ZVC/*.bin`，共 98 款）并自动回读校验 SHA-256。
+- 写卡会覆盖同名文件，请先备份同名自用文件。部署器写入 6 个插件（`mods/MenuTouchFull.mod`、`mods/LookPicker.mod`、`mods/AspectCrop.mod`、`mods/ShutterSound.mod`、`mods/ScreenCal.mod`、`mods/FocusBracket.mod`）与 10 个滤镜包（`ZVC/*.bin`，共 98 款）并自动回读校验 SHA-256。
+- macOS 若报告 20 包，先按 [手动安装指南第三节](MANUAL_INSTALL.md#macos-sd) 核对 `._*.bin` 和 `._*.mod`，不要根据超限告警直接删除用户的滤镜。
 - 若卡里还留着旧版的 `ZVC/a7c_extra_11.bin`，它与新的 `ZVC/索尼理光扩展-11款.bin` **字节完全相同**，建议手动删掉旧文件，避免导入页出现重复项。
 - ⚠️ **机身 `/ZVC/` 上限 12 个包，超限机身会静默丢弃（不报错、不提示）**。本包自带 10 个包；写卡后工具会打印 `/ZVC/` 现有包数、12 个上限、超限告警，以及按 SHA-256 判定出的重复旧文件，请在冷启前把卡清到 12 个以内。
 - 写卡完成后必须提醒用户：**SD 卡插回相机 → 关机 → 拔电池 30 秒以上 → 装回开机 → 等 10–20 秒 → 按 `MENU`**，否则菜单里不会出现 LookPicker。
@@ -84,6 +85,8 @@ python -m venv .venv
 ---
 
 ## Step 4：连接相机 & 两阶段 Zadig 驱动 + 只读体检（`check-only`）
+
+**macOS 用户**请按 [手动安装指南的 USB 排障步骤](MANUAL_INSTALL.md#macos-usb) 核对相机卷和「终端」的可移动卷权限。若后台进程无法打开 USB 接口，改在用户登录的终端中串行运行原版部署器。不要让用户在聊天中发送密码。下方 Zadig 步骤仅适用于 Windows，仍须遵守 Step 5 的安装确认要求。
 
 > *(类型 B/C 用户若此前已绑定过两阶段 Zadig `libusb-win32`，本步会一次性直接通过。)*
 

@@ -141,32 +141,86 @@
 
 ## 三、macOS / Linux 手动安装（命令行速查）
 
-macOS 与 Linux 不需要 Zadig，直接使用 `python3` 与系统 `libusb` 即可：
+macOS 与 Linux 无需安装 Zadig。请逐步执行，**检查通过后再单独运行安装命令**。以下卷名仅为示例。
+
+### 1. 准备环境并写卡
 
 ```bash
-# macOS 如未安装 libusb，先执行：
-# brew install libusb
-
-cd ~/a7c-sd-boot   # 进入你解压后的 v0.3-sd-boot 目录
+# macOS 如未安装 libusb，先执行 brew install libusb
+cd ~/a7c-sd-boot   # 替换为含 deploy_a7c_sd_boot.py 的解压目录
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-
-# 1. 离线完整性与依赖自检（无需接相机）
 python -B deploy_a7c_sd_boot.py --mode verify-local
+```
 
-# 2. 用读卡器写入 SD 卡（请将 /Volumes/UNTITLED 替换为你的 SD 卡挂载路径）
-python -B deploy_a7c_sd_boot.py --mode prepare-sd --sd-dir /Volumes/UNTITLED
+看到离线自检 `[PASS]` 后，用读卡器接入 SD 卡，确认挂载路径。Linux 请换成实际挂载点。写卡会覆盖同名插件和滤镜，已有同名自用文件请先备份。
 
-# 3. 把 SD 卡插回相机，确认 蓝牙=开 / 飞行模式=关 / USB=大容量存储 后插线体检
-# (Linux 下若提示权限不足 Permission denied，请用 sudo ./.venv/bin/python -B ...)
+```bash
+python -B deploy_a7c_sd_boot.py --mode prepare-sd --sd-dir "/Volumes/Untitled"
+```
+
+<a id="macos-sd"></a>
+
+**macOS 写卡后显示 20 包，明明只装了 10 包？** 在 exFAT 卡上，macOS 可能为每个文件生成一个 `._` 开头的 AppleDouble 元数据文件。部署器按扩展名统计，会把 `._索尼-10款.bin` 和 `索尼-10款.bin` 都计入包数，触发 12 包上限告警。先用下面的只读命令核对：
+
+```bash
+card="/Volumes/Untitled"  # 替换为读卡器中的 SD 卡挂载点
+ls -A "$card/mods" "$card/ZVC"
+find "$card/mods" "$card/ZVC" -type f -name '._*' -exec file {} +
+```
+
+只处理本次写卡生成、能找到对应原文件且 `file` 确认为 `AppleDouble` 的伴随文件。**不要批量删除卡上的隐藏文件或正常滤镜**。例如，确认 `索尼-10款.bin` 存在后，可单独把它的伴随文件移到 Mac 上暂存。
+
+```bash
+mkdir -p "$HOME/a7c-sidecars"
+mv -i "$card/ZVC/._索尼-10款.bin" "$HOME/a7c-sidecars/"
+```
+
+再次用 `ls -A` 核对，V5.2 新卡应有 6 个 `.mod` 和 10 个 `.bin`。已有自用包请另计，实际滤镜包总数不超过 12 个。
+
+### 2. 连接相机并只读检查
+
+安全弹出读卡器中的 SD 卡，在关机状态下装回相机。开机后确认蓝牙开、飞行模式关、USB 连接为「大容量存储器」，再连接 USB 线。
+
+```bash
 python -B deploy_a7c_sd_boot.py --mode check-only --usb-backend auto
+```
 
-# 4. 确认 Preflight PASS 后执行安装
+<a id="macos-usb"></a>
+
+**macOS 能看到相机，但检查报 `Access denied`、`claim_interface` 或 `IOCreatePlugInInterfaceForService: out of resources`**
+
+在 macOS 26.6.2、Apple Silicon、α7C FW 2.00 上，后台进程获得管理员授权后仍遇到上述错误。以下步骤在这台 Mac 上通过了检查和安装，其他环境的报错原因可能不同。
+
+1. 等上一条命令退出，关闭占用相机的导入工具。打开当前登录用户的「终端」，进入解压目录并运行 `source .venv/bin/activate`。若系统询问是否允许「终端」访问可移动卷，请点「允许」。管理员密码仅在本机终端输入。
+2. 运行 `diskutil list external`，核对相机卡的容量和卷名。相机可能同时挂载存储卡和只读的 `PMHOME`。**只卸载已确认属于相机且已挂载的卷**，保持 USB 连线。下例假设两个卷都存在，若卷名不同请替换，未挂载的卷跳过。卸载失败时先停止，不要强制卸载。
+
+```bash
+ls "/Volumes/Untitled/mods"  # 确认能读到刚写入的插件，再卸载相机卷
+diskutil unmount "/Volumes/Untitled"
+diskutil unmount "/Volumes/PMHOME"
+```
+
+若普通权限仍不足，确认使用可信且校验通过的发行包后，在同一终端指定虚拟环境中的 Python。Linux 遇到 USB 权限不足也可使用这条命令。
+
+```bash
+sudo "$PWD/.venv/bin/python" -B deploy_a7c_sd_boot.py --mode check-only --usb-backend auto
+```
+
+### 3. 确认检查结果后安装
+
+必须看到 **`Preflight PASS` 和 `[PASS] check-only complete.`**。固件不符、蓝牙未就绪或检测到第三方冲突时，先解决问题再重新检查。
+
+若检查成功退出后相机从 Mac 的 USB 列表消失，确认没有传输任务且卷已卸载，再拔线、关机、开机并重新连接同一台相机。若存储卷重新挂载，重复上面的卷名核对和卸载步骤。**检查或安装仍在运行时不要拔线。**
+
+确认要写入机身引导后执行下方命令。若上一步必须使用管理员权限，请在同一终端把开头的 `python` 换成 `sudo "$PWD/.venv/bin/python"`。
+
+```bash
 python -B deploy_a7c_sd_boot.py --mode install --confirm-install --usb-backend auto
 ```
 
-安装完成后同样**拔掉 USB → 关机拔电池 30 秒以上 → 装回开机等待 10～20 秒按 `MENU` 验收**。*(注：macOS 上如果系统自动挂载了相机存储盘导致 libusb 无法打开，请先在访达点击相机磁盘旁的 `弹出 ⏏` 按钮但保持 USB 线连着，再重跑 `--mode check-only`。)*
+看到 **`[PASS] install complete.`** 后拔掉 USB，关机并等存储指示灯熄灭，拔电池至少 30 秒。装回电池开机，等 10～20 秒按 `MENU`，确认第 7 页 `Mods` 里有 `Look Picker`。若只看到 6 个页签，先退回取景画面，稍等再按一次 `MENU`。
 
 ---
 
